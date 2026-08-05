@@ -1,7 +1,7 @@
 [Setup]
 AppName=Monthly Budget Tracker
 AppVersion=1.0
-AppPublisher=Logieagle Private Limited
+AppPublisher=Harsh Mistry
 AppId={{C8D9E0F1-A2B3-4567-8901-DEF234567890}
 DefaultDirName={autopf}\MonthlyBudgetTracker
 DefaultGroupName=Monthly Budget Tracker
