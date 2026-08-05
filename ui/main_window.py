@@ -1,0 +1,171 @@
+"""
+MainWindow — PySide6 modern application window shell.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
+    QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QStackedWidget,
+    QPushButton, QLabel, QFrame
+)
+
+from db.database import load_config
+import services.export_service as exp_svc
+from ui.views.dashboard_view import DashboardView
+from ui.views.transactions_view import TransactionsView
+from ui.views.reports_view import ReportsView
+from ui.views.categories_view import CategoriesView
+from ui.views.history_view import HistoryView
+from ui.views.settings_view import SettingsView
+from ui.styles.theme import COLORS, GLOBAL_QSS
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+
+        cfg = load_config()
+        currency = cfg.get("app", "currency_symbol", fallback="₹")
+
+        self.setWindowTitle("Monthly Budget Tracker")
+        self.resize(1600, 900)
+        self.setMinimumSize(1200, 700)
+        self.setStyleSheet(GLOBAL_QSS)
+
+        self._currency = currency
+        today = date.today()
+        self._cur_month = today.month
+        self._cur_year = today.year
+
+        self._build_ui(currency)
+        self._show_view("dashboard")
+        self._load_initial_data()
+
+    def _build_ui(self, currency: str):
+        central = QWidget()
+        self.setCentralWidget(central)
+
+        root = QHBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # ── SIDEBAR ───────────────────────────────────────────────────────────
+        sidebar = QFrame()
+        sidebar.setFixedWidth(220)
+        sidebar.setStyleSheet(f"QFrame {{ background-color: {COLORS['BG_SIDEBAR']}; border: none; }}")
+
+        sb_layout = QVBoxLayout(sidebar)
+        sb_layout.setContentsMargins(12, 20, 12, 20)
+        sb_layout.setSpacing(4)
+
+        logo = QLabel("💳 BudgetTracker")
+        logo.setFont(QFont("Segoe UI", 14, QFont.Bold))
+        logo.setStyleSheet(f"color: {COLORS['ACCENT']}; padding-left: 8px; margin-bottom: 20px;")
+        sb_layout.addWidget(logo)
+
+        nav_items = [
+            ("dashboard",    "🏠  Dashboard"),
+            ("transactions", "📅  Transactions"),
+            ("reports",      "📊  Reports"),
+            ("categories",   "🏷  Categories"),
+            ("history",      "📜  History"),
+        ]
+
+        self._nav_btns = {}
+        for key, label in nav_items:
+            btn = QPushButton(label)
+            btn.setFixedHeight(42)
+            btn.setFont(QFont("Segoe UI", 10, QFont.Bold))
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.clicked.connect(self._make_nav_cmd(key))
+            sb_layout.addWidget(btn)
+            self._nav_btns[key] = btn
+
+        sb_layout.addStretch()
+
+        settings_btn = QPushButton("⚙  Settings")
+        settings_btn.setFixedHeight(42)
+        settings_btn.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        settings_btn.setCursor(Qt.PointingHandCursor)
+        settings_btn.clicked.connect(self._make_nav_cmd("settings"))
+        sb_layout.addWidget(settings_btn)
+        self._nav_btns["settings"] = settings_btn
+
+        root.addWidget(sidebar)
+
+        # ── STACKED VIEW CONTAINER ─────────────────────────────────────────────
+        self._stack = QStackedWidget()
+        self._stack.setStyleSheet(f"QStackedWidget {{ background-color: {COLORS['BG_DARK']}; }}")
+
+        self.views = {
+            "dashboard":    DashboardView(currency=currency),
+            "transactions": TransactionsView(currency=currency),
+            "reports":      ReportsView(currency=currency),
+            "categories":   CategoriesView(),
+            "history":      HistoryView(currency=currency),
+            "settings":     SettingsView(),
+        }
+
+        # Connect synchronization signals
+        self.views["dashboard"].month_changed.connect(self._on_month_changed)
+        self.views["transactions"].month_changed.connect(self._on_month_changed)
+        self.views["transactions"].data_updated.connect(self._refresh_all_views)
+        self.views["categories"].category_changed.connect(self._on_categories_changed)
+
+        for view in self.views.values():
+            self._stack.addWidget(view)
+
+        root.addWidget(self._stack)
+
+    def _make_nav_cmd(self, view_name: str):
+        return lambda: self._show_view(view_name)
+
+    def _show_view(self, name: str):
+        for k, btn in self._nav_btns.items():
+            if k == name:
+                btn.setStyleSheet(
+                    f"background-color: {COLORS['BG_HOVER']}; color: {COLORS['ACCENT']}; border: none; border-radius: 8px; text-align: left; padding-left: 12px;"
+                )
+            else:
+                btn.setStyleSheet(
+                    f"background-color: transparent; color: {COLORS['TEXT_SECONDARY']}; border: none; border-radius: 8px; text-align: left; padding-left: 12px;"
+                )
+
+        view = self.views[name]
+        self._stack.setCurrentWidget(view)
+        if hasattr(view, "load_data"):
+            view.load_data(self._cur_month, self._cur_year)
+
+    def _load_initial_data(self):
+        self.views["dashboard"].load_data(self._cur_month, self._cur_year)
+        self.views["transactions"].load_data(self._cur_month, self._cur_year)
+        self.views["reports"].load_data()
+        self.views["categories"].load_data()
+        self.views["history"].load_data()
+
+    def _on_month_changed(self, month: int, year: int):
+        self._cur_month = month
+        self._cur_year = year
+        self._refresh_all_views()
+
+    def _refresh_all_views(self):
+        self.views["dashboard"].load_data(self._cur_month, self._cur_year)
+        self.views["transactions"].load_data(self._cur_month, self._cur_year)
+        self.views["reports"].load_data()
+        self.views["history"].load_data()
+
+    def _on_categories_changed(self):
+        self.views["transactions"]._refresh_categories()
+        self.views["transactions"]._refresh_sources()
+
+    def closeEvent(self, event):
+        cfg = load_config()
+        if cfg.getboolean("app", "backup_on_close", fallback=True):
+            try:
+                exp_svc.backup_data("data/backups")
+            except Exception:
+                pass
+        event.accept()

@@ -1,0 +1,158 @@
+"""
+SQLAlchemy ORM models for the Monthly Budget Tracker.
+
+All monetary columns use Numeric(12, 2) — never FLOAT — to avoid
+floating-point rounding errors that corrupt financial calculations.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from sqlalchemy import (
+    Column, Integer, SmallInteger, String, Boolean,
+    Numeric, Date, DateTime, Text, ForeignKey, Enum,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import relationship
+from db.database import Base
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Shared type constant
+# ─────────────────────────────────────────────────────────────────────────────
+
+TRANSACTION_TYPES = ("income", "expense", "saving", "investment", "donation")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Reference / Lookup tables
+# ─────────────────────────────────────────────────────────────────────────────
+
+class IncomeSource(Base):
+    """User-editable list of income sources (Salary, Freelance, Gift, …)."""
+
+    __tablename__ = "income_sources"
+
+    id        = Column(Integer, primary_key=True, autoincrement=True)
+    name      = Column(String(100), nullable=False, unique=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+
+    transactions = relationship(
+        "Transaction", back_populates="source", foreign_keys="Transaction.source_id"
+    )
+    recurring_templates = relationship(
+        "RecurringTemplate", back_populates="source", foreign_keys="RecurringTemplate.source_id"
+    )
+
+
+class ExpenseCategory(Base):
+    """User-editable list of expense categories (Rent, Groceries, Travel, …)."""
+
+    __tablename__ = "expense_categories"
+
+    id        = Column(Integer, primary_key=True, autoincrement=True)
+    name      = Column(String(100), nullable=False, unique=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+
+    transactions = relationship(
+        "Transaction", back_populates="category", foreign_keys="Transaction.category_id"
+    )
+    recurring_templates = relationship(
+        "RecurringTemplate", back_populates="category", foreign_keys="RecurringTemplate.category_id"
+    )
+
+
+class BankAccount(Base):
+    """User-editable list of bank accounts and credit cards."""
+
+    __tablename__ = "bank_accounts"
+
+    id        = Column(Integer, primary_key=True, autoincrement=True)
+    name      = Column(String(100), nullable=False, unique=True)
+    type      = Column(String(20), nullable=False, default="bank") # "bank" or "credit_card"
+    is_active = Column(Boolean, nullable=False, default=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Budget (monthly cycle)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class Budget(Base):
+    """
+    One record per calendar month.
+    Uniqueness is enforced by the (month, year) composite constraint.
+    """
+
+    __tablename__ = "budgets"
+    __table_args__ = (
+        UniqueConstraint("month", "year", name="uq_budget_month_year"),
+    )
+
+    id                    = Column(Integer,      primary_key=True, autoincrement=True)
+    month                 = Column(SmallInteger, nullable=False)          # 1–12
+    year                  = Column(SmallInteger, nullable=False)
+    carry_forward_enabled = Column(Boolean,      nullable=False, default=True)
+    carry_forward_amount  = Column(Numeric(12, 2), nullable=False, default=0)
+    created_at            = Column(DateTime,     nullable=False, default=datetime.utcnow)
+
+    transactions = relationship(
+        "Transaction",
+        back_populates="budget",
+        cascade="all, delete-orphan",
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Transaction
+# ─────────────────────────────────────────────────────────────────────────────
+
+class Transaction(Base):
+    """A single financial event (income, expense, saving, investment, or donation)."""
+
+    __tablename__ = "transactions"
+
+    id             = Column(Integer,               primary_key=True, autoincrement=True)
+    budget_id      = Column(Integer,               ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False)
+    type           = Column(Enum(*TRANSACTION_TYPES), nullable=False)
+    amount         = Column(Numeric(12, 2),        nullable=False)
+    date           = Column(Date,                  nullable=False)
+    category_id    = Column(Integer,               ForeignKey("expense_categories.id"), nullable=True)
+    source_id      = Column(Integer,               ForeignKey("income_sources.id"),     nullable=True)
+    sub_label      = Column(String(100),           nullable=True)
+    payment_method = Column(String(50),            nullable=True)
+    bank_name      = Column(String(100),           nullable=True)
+    notes          = Column(Text,                  nullable=True)
+    is_recurring   = Column(Boolean,               nullable=False, default=False)
+    created_at     = Column(DateTime,              nullable=False, default=datetime.utcnow)
+
+    budget   = relationship("Budget",          back_populates="transactions")
+    category = relationship("ExpenseCategory", back_populates="transactions", foreign_keys=[category_id])
+    source   = relationship("IncomeSource",    back_populates="transactions", foreign_keys=[source_id])
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Recurring Template
+# ─────────────────────────────────────────────────────────────────────────────
+
+class RecurringTemplate(Base):
+    """
+    Blueprint for a transaction that should repeat every month.
+    """
+
+    __tablename__ = "recurring_templates"
+
+    id             = Column(Integer,                 primary_key=True, autoincrement=True)
+    description    = Column(String(200),             nullable=False)
+    type           = Column(Enum(*TRANSACTION_TYPES), nullable=False)
+    amount         = Column(Numeric(12, 2),          nullable=False)
+    category_id    = Column(Integer,                 ForeignKey("expense_categories.id"), nullable=True)
+    source_id      = Column(Integer,                 ForeignKey("income_sources.id"),     nullable=True)
+    sub_label      = Column(String(100),             nullable=True)
+    payment_method = Column(String(50),              nullable=True)
+    bank_name      = Column(String(100),           nullable=True)
+    notes          = Column(Text,                    nullable=True)
+    is_active      = Column(Boolean,                 nullable=False, default=True)
+    created_at     = Column(DateTime,                nullable=False, default=datetime.utcnow)
+
+    category = relationship("ExpenseCategory", back_populates="recurring_templates", foreign_keys=[category_id])
+    source   = relationship("IncomeSource",    back_populates="recurring_templates", foreign_keys=[source_id])
