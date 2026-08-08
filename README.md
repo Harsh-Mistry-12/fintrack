@@ -140,22 +140,70 @@ All monetary values use `DECIMAL(12,2)` — never `FLOAT` — to avoid rounding 
 
 ---
 
-## 📦 Optional: Package as Executable
+## 📱 Mobile Hybrid Application
+
+We now include a responsive web-based hybrid mobile application front-end inside the `mobile/` directory, PWA-ready and pre-configured for wrapping as a native Android app using Capacitor.
+
+### Running the Mobile Web App
+1. Navigate to the mobile folder:
+   ```bash
+   cd mobile
+   ```
+2. Start a simple local server:
+   ```bash
+   python -m http.server 8000
+   ```
+3. Open your browser to `http://localhost:8000/www/index.html`. Turn on **Mobile Device Emulation** (F12) to see the responsive layout.
+
+### Building as a Native Android App
+1. Install dependencies inside `mobile/`:
+   ```bash
+   npm install
+   ```
+2. Build/Sync assets:
+   ```bash
+   npx cap sync
+   ```
+3. Open the Android native project in **Android Studio**:
+   ```bash
+   npx cap open android
+   ```
+   From here, you can run the app directly on an emulator or build a native `.apk`!
+
+---
+
+## ⚙️ Configuration (config.ini)
+
+| Key | Default | Description |
+|---|---|---|
+| `database.host` | `127.0.0.1` | MySQL server host |
+| `database.port` | `3306` | MySQL port |
+| `database.user` | `root` | MySQL user |
+| `database.password` | *(empty)* | MySQL password |
+| `database.database` | `budget_tracker` | Schema name |
+| `app.currency_symbol` | `₹` | Currency prefix in all amounts |
+| `app.carry_forward_default` | `true` | Whether new months carry forward surplus |
+| `app.backup_on_close` | `true` | Auto-backup when app exits |
+| `paths.backup_dir` | `data/backups` | Backup destination folder |
+
+---
+
+## 📦 Optional: Package Desktop as Executable
 
 Install PyInstaller:
 ```bash
 pip install pyinstaller
 ```
 
-Build (one-directory mode for fast launch):
+Build:
 ```bash
 pyinstaller --onedir --windowed --name "BudgetTracker" main.py
 ```
 
-The executable will be in `dist/BudgetTracker/`. The app still requires MySQL Server to be running on the same machine.
+The executable will be in `dist/BudgetTracker/`.
 
 ---
 
-## 🔒 Privacy
+## 🔒 Privacy & Sync
 
-All data stays on your machine. The app makes **no network requests** and has **no cloud integration**. The only external process it connects to is your own local MySQL server.
+Your data is stored locally. You can configure sync with remote databases (such as TiDB Cloud) inside both the Desktop and Mobile Settings panels by specifying remote database connection credentials.
