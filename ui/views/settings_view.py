@@ -5,7 +5,7 @@ SettingsView — PySide6 modern settings panel.
 from __future__ import annotations
 
 import os
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
@@ -15,6 +15,25 @@ from PySide6.QtWidgets import (
 from db.database import load_config, save_config, test_connection
 import services.export_service as exp_svc
 from ui.styles.theme import COLORS
+
+
+class ConnTestThread(QThread):
+    finished_signal = Signal(bool, str)
+
+    def __init__(self, host, port, user, password, database, ssl_ca):
+        super().__init__()
+        self.host = host
+        self.port = port
+        self.user = user
+        self.password = password
+        self.database = database
+        self.ssl_ca = ssl_ca
+
+    def run(self):
+        ok, msg = test_connection(
+            self.host, self.port, self.user, self.password, self.database, self.ssl_ca
+        )
+        self.finished_signal.emit(ok, msg)
 
 
 class SettingsView(QWidget):
@@ -62,6 +81,7 @@ class SettingsView(QWidget):
             ("user", "User", "root"),
             ("password", "Password", ""),
             ("database", "Database Name", "budget_tracker"),
+            ("ssl_ca", "SSL CA File (.pem)", ""),
         ]
 
         cfg = load_config()
@@ -71,20 +91,27 @@ class SettingsView(QWidget):
             lbl.setFixedWidth(120)
             lbl.setStyleSheet(f"border: none; color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
 
-            val = cfg.get("mysql", key, fallback=default)
+            val = cfg.get("database", key, fallback=default)
             entry = QLineEdit(val)
             if key == "password":
                 entry.setEchoMode(QLineEdit.Password)
 
             row.addWidget(lbl)
             row.addWidget(entry)
+
+            if key == "ssl_ca":
+                browse_btn = QPushButton("Browse...")
+                browse_btn.setFixedWidth(80)
+                browse_btn.clicked.connect(lambda checked=False, e=entry: self._browse_ssl_ca(e))
+                row.addWidget(browse_btn)
+
             c1_lay.addLayout(row)
             self._entries[key] = entry
 
         btn_row = QHBoxLayout()
-        test_btn = QPushButton("🔌 Test Connection")
-        test_btn.setFixedHeight(34)
-        test_btn.clicked.connect(self._test_conn)
+        self._test_btn = QPushButton("🔌 Test Connection")
+        self._test_btn.setFixedHeight(34)
+        self._test_btn.clicked.connect(self._test_conn)
 
         save_db_btn = QPushButton("💾 Save Database Settings")
         save_db_btn.setFixedHeight(34)
@@ -94,7 +121,7 @@ class SettingsView(QWidget):
         )
         save_db_btn.clicked.connect(self._save_db_config)
 
-        btn_row.addWidget(test_btn)
+        btn_row.addWidget(self._test_btn)
         btn_row.addWidget(save_db_btn)
         c1_lay.addLayout(btn_row)
 
@@ -171,14 +198,31 @@ class SettingsView(QWidget):
         scroll.setWidget(container)
         root.addWidget(scroll)
 
+    def _browse_ssl_ca(self, entry: QLineEdit):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select SSL CA Certificate File", "", "PEM Files (*.pem);;All Files (*)"
+        )
+        if path:
+            entry.setText(path)
+
     def _test_conn(self):
         host = self._entries["host"].text().strip()
         port = self._entries["port"].text().strip()
         user = self._entries["user"].text().strip()
         password = self._entries["password"].text().strip()
         database = self._entries["database"].text().strip()
+        ssl_ca = self._entries["ssl_ca"].text().strip()
 
-        ok, msg = test_connection(host, port, user, password, database)
+        self._test_btn.setEnabled(False)
+        self._test_btn.setText("🔌 Connecting...")
+
+        self._conn_thread = ConnTestThread(host, port, user, password, database, ssl_ca)
+        self._conn_thread.finished_signal.connect(self._on_test_conn_finished)
+        self._conn_thread.start()
+
+    def _on_test_conn_finished(self, ok, msg):
+        self._test_btn.setEnabled(True)
+        self._test_btn.setText("🔌 Test Connection")
         if ok:
             QMessageBox.information(self, "Success", "Connection successful! MySQL server is reachable.")
         else:
@@ -186,11 +230,11 @@ class SettingsView(QWidget):
 
     def _save_db_config(self):
         cfg = load_config()
-        if not cfg.has_section("mysql"):
-            cfg.add_section("mysql")
+        if not cfg.has_section("database"):
+            cfg.add_section("database")
 
         for key, entry in self._entries.items():
-            cfg.set("mysql", key, entry.text().strip())
+            cfg.set("database", key, entry.text().strip())
 
         save_config(cfg)
         QMessageBox.information(self, "Saved", "Database configuration saved to config.ini.")

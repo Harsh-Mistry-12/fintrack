@@ -5,7 +5,7 @@ AppPublisher=Harsh Mistry
 AppId={{C8D9E0F1-A2B3-4567-8901-DEF234567890}
 DefaultDirName={autopf}\MonthlyBudgetTracker
 DefaultGroupName=Monthly Budget Tracker
-OutputDir=d:\Harsh\Projects-test\MonthlyBudgetTracker\dist\installer
+OutputDir=dist\installer
 OutputBaseFilename=MonthlyBudgetTrackerSetup
 PrivilegesRequired=lowest
 Compression=lzma2
@@ -15,7 +15,7 @@ DisableProgramGroupPage=yes
 
 [Files]
 ; Entire PyInstaller folder output
-Source: "d:\Harsh\Projects-test\MonthlyBudgetTracker\dist\MonthlyBudgetTracker\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\MonthlyBudgetTracker\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 ; Desktop shortcut

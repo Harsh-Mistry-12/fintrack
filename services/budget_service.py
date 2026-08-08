@@ -26,6 +26,9 @@ def _budget_to_dict(b: Budget) -> dict:
         "year":                  b.year,
         "carry_forward_enabled": b.carry_forward_enabled,
         "carry_forward_amount":  float(b.carry_forward_amount or 0),
+        "start_cash":            float(b.start_cash or 0),
+        "start_bank":            float(b.start_bank or 0),
+        "start_card":            float(b.start_card or 0),
         "created_at":            b.created_at,
         "label":                 f"{calendar.month_name[b.month]} {b.year}",
     }
@@ -133,4 +136,16 @@ def update_carry_forward(budget_id: int, enabled: bool) -> dict:
         budget.carry_forward_enabled = enabled
         if not enabled:
             budget.carry_forward_amount = 0
+        return _budget_to_dict(budget)
+
+
+def update_starting_balances(budget_id: int, cash: float, bank: float, card: float) -> dict:
+    """Update starting balances for the given budget."""
+    with db_session() as session:
+        budget = session.get(Budget, budget_id)
+        if not budget:
+            raise ValueError(f"Budget id={budget_id} not found.")
+        budget.start_cash = cash
+        budget.start_bank = bank
+        budget.start_card = card
         return _budget_to_dict(budget)

@@ -39,10 +39,11 @@ class MainWindow(QMainWindow):
         today = date.today()
         self._cur_month = today.month
         self._cur_year = today.year
+        self._current_view_name = "dashboard"
+        self._dirty_views = {"dashboard", "transactions", "reports", "categories", "history"}
 
         self._build_ui(currency)
         self._show_view("dashboard")
-        self._load_initial_data()
 
     def _build_ui(self, currency: str):
         central = QWidget()
@@ -124,6 +125,7 @@ class MainWindow(QMainWindow):
         return lambda: self._show_view(view_name)
 
     def _show_view(self, name: str):
+        self._current_view_name = name
         for k, btn in self._nav_btns.items():
             if k == name:
                 btn.setStyleSheet(
@@ -136,26 +138,36 @@ class MainWindow(QMainWindow):
 
         view = self.views[name]
         self._stack.setCurrentWidget(view)
-        if hasattr(view, "load_data"):
-            view.load_data(self._cur_month, self._cur_year)
+        if name in self._dirty_views:
+            if hasattr(view, "load_data"):
+                if name in ("dashboard", "transactions"):
+                    view.load_data(self._cur_month, self._cur_year)
+                else:
+                    view.load_data()
+            self._dirty_views.discard(name)
 
-    def _load_initial_data(self):
-        self.views["dashboard"].load_data(self._cur_month, self._cur_year)
-        self.views["transactions"].load_data(self._cur_month, self._cur_year)
-        self.views["reports"].load_data()
-        self.views["categories"].load_data()
-        self.views["history"].load_data()
+    def _mark_all_dirty(self):
+        self._dirty_views = {"dashboard", "transactions", "reports", "categories", "history"}
+
+    def _load_active_view(self):
+        name = self._current_view_name
+        view = self.views[name]
+        if hasattr(view, "load_data"):
+            if name in ("dashboard", "transactions"):
+                view.load_data(self._cur_month, self._cur_year)
+            else:
+                view.load_data()
+        self._dirty_views.discard(name)
 
     def _on_month_changed(self, month: int, year: int):
         self._cur_month = month
         self._cur_year = year
-        self._refresh_all_views()
+        self._mark_all_dirty()
+        self._load_active_view()
 
     def _refresh_all_views(self):
-        self.views["dashboard"].load_data(self._cur_month, self._cur_year)
-        self.views["transactions"].load_data(self._cur_month, self._cur_year)
-        self.views["reports"].load_data()
-        self.views["history"].load_data()
+        self._mark_all_dirty()
+        self._load_active_view()
 
     def _on_categories_changed(self):
         self.views["transactions"]._refresh_categories()

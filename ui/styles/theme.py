@@ -39,10 +39,10 @@ TYPE_META: dict[str, dict] = {
 }
 
 TRANSACTION_TYPES = ["income", "expense", "saving", "investment", "donation"]
-PAYMENT_METHODS          = ["Bank", "Autopay", "Cash", "UPI", "Debit Card", "Credit Card", "Bank Transfer", "Cheque", "Other"]
-SAVING_PAYMENT_MODES     = ["Bank", "Cash"]
-INVESTMENT_PAYMENT_MODES = ["Bank", "Autopay", "Cash", "UPI"]
-DONATION_PAYMENT_MODES   = ["Bank", "Autopay", "Cash", "UPI"]
+PAYMENT_METHODS          = ["Bank", "Cash", "Credit Card"]
+SAVING_PAYMENT_MODES     = ["Bank", "Cash", "Credit Card"]
+INVESTMENT_PAYMENT_MODES = ["Bank", "Cash", "Credit Card"]
+DONATION_PAYMENT_MODES   = ["Bank", "Cash", "Credit Card"]
 
 INVESTMENT_TYPES  = ["Mutual Fund", "Stocks / Equities", "Fixed Deposit", "Crypto", "Gold / Silver", "Real Estate", "PPF / NPS", "Bonds", "Other"]
 SAVING_LABELS     = ["Emergency Fund", "Goal-based Saving", "House / Down Payment", "Vacation Fund", "Education Fund", "General Savings", "Other"]

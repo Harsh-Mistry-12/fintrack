@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QGridLayout, QScrollArea, QFrame, QTextEdit, QMessageBox
+    QGridLayout, QScrollArea, QFrame, QTextEdit, QMessageBox, QComboBox
 )
 
 import services.category_service as cat_svc
@@ -81,9 +81,13 @@ class _TemplatePanel(QFrame):
         hint.setStyleSheet(f"border: none; color: {COLORS['TEXT_MUTED']}; font-size: 11px;")
         layout.addWidget(hint)
 
+        self._totals_lbl = QLabel("")
+        self._totals_lbl.setStyleSheet(f"border: none; color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; font-weight: bold;")
+        layout.addWidget(self._totals_lbl)
+
         self._textbox = QTextEdit()
         self._textbox.setReadOnly(True)
-        self._textbox.setFixedHeight(100)
+        self._textbox.setFixedHeight(120)
         self._textbox.setFont(QFont("Consolas", 10))
         self._textbox.setStyleSheet(
             f"QTextEdit {{ background-color: {COLORS['BG_INPUT']}; color: {COLORS['TEXT_PRIMARY']}; border: 1px solid {COLORS['BORDER_LIGHT']}; border-radius: 6px; }}"
@@ -95,6 +99,11 @@ class _TemplatePanel(QFrame):
 
         self._desc = QLineEdit()
         self._desc.setPlaceholderText("Template description...")
+        
+        self._type_combo = QComboBox()
+        self._type_combo.addItems(["Expense", "Income"])
+        self._type_combo.setFixedWidth(100)
+
         self._amt = QLineEdit()
         self._amt.setPlaceholderText("Amount")
         self._amt.setFixedWidth(100)
@@ -108,6 +117,7 @@ class _TemplatePanel(QFrame):
         add_btn.clicked.connect(self._add)
 
         form.addWidget(self._desc)
+        form.addWidget(self._type_combo)
         form.addWidget(self._amt)
         form.addWidget(add_btn)
         layout.addLayout(form)
@@ -115,6 +125,11 @@ class _TemplatePanel(QFrame):
     def refresh(self):
         templates = cat_svc.get_all_recurring_templates()
         self._textbox.clear()
+        
+        total_inc = sum(t["amount"] for t in templates if t["type"] == "income")
+        total_exp = sum(t["amount"] for t in templates if t["type"] == "expense")
+        self._totals_lbl.setText(f"Total Recurring Income: ₹{total_inc:,.2f}  |  Total Recurring Expense: ₹{total_exp:,.2f}")
+        
         if not templates:
             self._textbox.setText("No recurring templates created yet.")
         else:
@@ -126,6 +141,7 @@ class _TemplatePanel(QFrame):
 
     def _add(self):
         desc = self._desc.text().strip()
+        txn_type = self._type_combo.currentText().lower()
         try:
             amt = float(self._amt.text())
             if amt <= 0: raise ValueError()
@@ -138,7 +154,7 @@ class _TemplatePanel(QFrame):
             return
 
         try:
-            cat_svc.add_recurring_template(description=desc, txn_type="expense", amount=amt)
+            cat_svc.add_recurring_template(description=desc, txn_type=txn_type, amount=amt)
             self._desc.clear()
             self._amt.clear()
             self.refresh()

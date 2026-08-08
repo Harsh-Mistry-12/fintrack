@@ -93,6 +93,9 @@ class Budget(Base):
     year                  = Column(SmallInteger, nullable=False)
     carry_forward_enabled = Column(Boolean,      nullable=False, default=True)
     carry_forward_amount  = Column(Numeric(12, 2), nullable=False, default=0)
+    start_cash            = Column(Numeric(12, 2), nullable=False, default=0)
+    start_bank            = Column(Numeric(12, 2), nullable=False, default=0)
+    start_card            = Column(Numeric(12, 2), nullable=False, default=0)
     created_at            = Column(DateTime,     nullable=False, default=datetime.utcnow)
 
     transactions = relationship(
@@ -115,6 +118,7 @@ class Transaction(Base):
     budget_id      = Column(Integer,               ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False)
     type           = Column(Enum(*TRANSACTION_TYPES), nullable=False)
     amount         = Column(Numeric(12, 2),        nullable=False)
+    expected_amount = Column(Numeric(12, 2),        nullable=False, default=0)
     date           = Column(Date,                  nullable=False)
     category_id    = Column(Integer,               ForeignKey("expense_categories.id"), nullable=True)
     source_id      = Column(Integer,               ForeignKey("income_sources.id"),     nullable=True)
@@ -126,8 +130,8 @@ class Transaction(Base):
     created_at     = Column(DateTime,              nullable=False, default=datetime.utcnow)
 
     budget   = relationship("Budget",          back_populates="transactions")
-    category = relationship("ExpenseCategory", back_populates="transactions", foreign_keys=[category_id])
-    source   = relationship("IncomeSource",    back_populates="transactions", foreign_keys=[source_id])
+    category = relationship("ExpenseCategory", back_populates="transactions", foreign_keys=[category_id], lazy="joined")
+    source   = relationship("IncomeSource",    back_populates="transactions", foreign_keys=[source_id], lazy="joined")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

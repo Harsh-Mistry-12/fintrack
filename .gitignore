@@ -49,3 +49,6 @@ data/backups/
 
 # Logs
 *.log
+
+# Mobile App Node Modules
+mobile/node_modules/

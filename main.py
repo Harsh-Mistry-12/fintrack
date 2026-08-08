@@ -23,6 +23,7 @@ def main():
             "Please ensure MySQL is running locally and credentials in config.ini are correct."
         )
         QMessageBox.critical(None, "Database Connection Error", msg)
+        sys.exit(1)
 
     main_win = MainWindow()
     main_win.show()

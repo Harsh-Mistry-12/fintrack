@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FinTrack Mobile</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="app-container">
+        <!-- HEADER -->
+        <header id="app-header">
+            <div class="header-left">
+                <span class="logo-icon">💳</span>
+                <span class="logo-text">FinTrack</span>
+            </div>
+            <button id="add-btn-quick" class="btn-primary-touch">+</button>
+        </header>
+
+        <!-- MAIN CONTENT AREA -->
+        <main id="app-content">
+            
+            <!-- SECTION 1: DASHBOARD -->
+            <section id="view-dashboard" class="app-view active">
+                <div class="view-header">
+                    <h1>Dashboard</h1>
+                    <p id="habit-indicator" class="subtitle-alert">Loading summaries...</p>
+                </div>
+
+                <!-- 4 Stats Cards Grid -->
+                <div class="stats-grid">
+                    <div class="stat-card card-income">
+                        <div class="card-meta"><span class="card-icon">💰</span> Income</div>
+                        <h2 id="dash-income">₹0.00</h2>
+                        <small id="dash-income-sub"></small>
+                    </div>
+                    <div class="stat-card card-expense">
+                        <div class="card-meta"><span class="card-icon">💸</span> Expenses</div>
+                        <h2 id="dash-expense">₹0.00</h2>
+                    </div>
+                    <div class="stat-card card-alloc">
+                        <div class="card-meta"><span class="card-icon">🏦</span> Allocations</div>
+                        <h2 id="dash-alloc">₹0.00</h2>
+                        <small id="dash-alloc-sub"></small>
+                    </div>
+                    <div class="stat-card card-net">
+                        <div class="card-meta"><span class="card-icon">💵</span> Net Balance</div>
+                        <h2 id="dash-net">₹0.00</h2>
+                    </div>
+                </div>
+
+                <!-- Starting Balances Card -->
+                <div class="dashboard-card inline-form-card">
+                    <h3>Starting Balances</h3>
+                    <div class="start-bal-inputs">
+                        <div class="input-group-touch">
+                            <label>Bank</label>
+                            <input type="number" id="start-bank" value="0" step="100">
+                        </div>
+                        <div class="input-group-touch">
+                            <label>Cash</label>
+                            <input type="number" id="start-cash" value="0" step="100">
+                        </div>
+                        <div class="input-group-touch">
+                            <label>Credit Card</label>
+                            <input type="number" id="start-card" value="0" step="100">
+                        </div>
+                    </div>
+                    <button id="update-bals-btn" class="btn-accent-touch">Update Balances</button>
+                </div>
+
+                <!-- Account Columns Side-by-side -->
+                <div class="accounts-container">
+                    <!-- Bank Column -->
+                    <div class="account-card" data-account="Bank">
+                        <div class="account-header">
+                            <span class="account-title">🏦 Bank Account</span>
+                            <span class="account-balance" id="bank-current">₹0.00</span>
+                        </div>
+                        <div class="account-stats" id="bank-stats">Start: ₹0 | In: ₹0 | Out: ₹0</div>
+                        <ul class="mini-trans-list" id="bank-trans-list"></ul>
+                    </div>
+
+                    <!-- Cash Column -->
+                    <div class="account-card" data-account="Cash">
+                        <div class="account-header">
+                            <span class="account-title">💵 Cash Account</span>
+                            <span class="account-balance" id="cash-current">₹0.00</span>
+                        </div>
+                        <div class="account-stats" id="cash-stats">Start: ₹0 | In: ₹0 | Out: ₹0</div>
+                        <ul class="mini-trans-list" id="cash-trans-list"></ul>
+                    </div>
+
+                    <!-- Credit Card Column -->
+                    <div class="account-card" data-account="Credit Card">
+                        <div class="account-header">
+                            <span class="account-title">💳 Credit Card</span>
+                            <span class="account-balance" id="card-current">₹0.00</span>
+                        </div>
+                        <div class="account-stats" id="card-stats">Limit: ₹0 | In: ₹0 | Out: ₹0</div>
+                        <ul class="mini-trans-list" id="card-trans-list"></ul>
+                    </div>
+                </div>
+
+                <!-- Recent transactions -->
+                <div class="dashboard-card">
+                    <h3>Recent Transactions</h3>
+                    <ul class="trans-list" id="recent-trans-list"></ul>
+                </div>
+            </section>
+
+            <!-- SECTION 2: SPENDS -->
+            <section id="view-spends" class="app-view">
+                <div class="view-header">
+                    <h1>Transactions</h1>
+                </div>
+                <div class="filter-toolbar">
+                    <select id="filter-type">
+                        <option value="all">All Types</option>
+                        <option value="income">Income</option>
+                        <option value="expense">Expense</option>
+                        <option value="saving">Saving Goal</option>
+                        <option value="investment">Investment</option>
+                        <option value="donation">Donation</option>
+                    </select>
+                    <select id="filter-account">
+                        <option value="all">All Accounts</option>
+                        <option value="Bank">Bank</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Credit Card">Credit Card</option>
+                    </select>
+                </div>
+                <ul class="trans-list scrollable-list" id="all-spends-list"></ul>
+            </section>
+
+            <!-- SECTION 3: REPORTS -->
+            <section id="view-reports" class="app-view">
+                <div class="view-header">
+                    <h1>Reports</h1>
+                </div>
+                <div class="reports-summary-card">
+                    <h3>Performance</h3>
+                    <div class="expected-meter">
+                        <div class="meter-bar">
+                            <div class="meter-fill" id="report-meter-fill" style="width: 0%;"></div>
+                        </div>
+                        <p id="report-meter-label">Expected vs Actual: ₹0.00 / ₹0.00</p>
+                    </div>
+                </div>
+                <div class="dashboard-card">
+                    <h3>Category Breakdown</h3>
+                    <div id="category-breakdown-container"></div>
+                </div>
+            </section>
+
+            <!-- SECTION 4: TEMPLATES -->
+            <section id="view-templates" class="app-view">
+                <div class="view-header">
+                    <h1>Recurring Templates</h1>
+                    <p id="template-totals-bar" class="subtitle-alert">Total In: ₹0.00 | Total Out: ₹0.00</p>
+                </div>
+                
+                <div class="dashboard-card inline-form-card">
+                    <h3>Add Template</h3>
+                    <input type="text" id="tmpl-desc" placeholder="Template description...">
+                    <select id="tmpl-type">
+                        <option value="expense">Expense</option>
+                        <option value="income">Income</option>
+                    </select>
+                    <input type="number" id="tmpl-amt" placeholder="Amount">
+                    <button id="add-tmpl-btn" class="btn-accent-touch">Add Recurring Template</button>
+                </div>
+
+                <ul class="trans-list" id="template-list-view"></ul>
+            </section>
+
+            <!-- SECTION 5: SETTINGS -->
+            <section id="view-settings" class="app-view">
+                <div class="view-header">
+                    <h1>Settings</h1>
+                </div>
+                <div class="dashboard-card inline-form-card">
+                    <h3>Manage Metadata Lists</h3>
+                    
+                    <div class="input-group-touch">
+                        <label>Add Expense Category</label>
+                        <div class="flex-row-touch">
+                            <input type="text" id="new-category-input" placeholder="e.g. Shopping">
+                            <button id="add-category-btn" class="btn-accent-touch-sm">+</button>
+                        </div>
+                    </div>
+
+                    <div class="input-group-touch">
+                        <label>Add Income Source</label>
+                        <div class="flex-row-touch">
+                            <input type="text" id="new-source-input" placeholder="e.g. Freelance">
+                            <button id="add-source-btn" class="btn-accent-touch-sm">+</button>
+                        </div>
+                    </div>
+
+                    <div class="input-group-touch">
+                        <label>Add Bank / Card Account Name</label>
+                        <div class="flex-row-touch">
+                            <input type="text" id="new-bank-input" placeholder="e.g. ICICI Bank">
+                            <button id="add-bank-btn" class="btn-accent-touch-sm">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-card inline-form-card">
+                    <h3>Remote Database Credentials</h3>
+                    
+                    <div class="input-group-touch">
+                        <label>Host</label>
+                        <input type="text" id="db-host" placeholder="gateway01.us-east-1.prod.aws.tidbcloud.com">
+                    </div>
+                    <div class="input-group-touch">
+                        <label>Port</label>
+                        <input type="number" id="db-port" placeholder="4000" value="4000">
+                    </div>
+                    <div class="input-group-touch">
+                        <label>User</label>
+                        <input type="text" id="db-user" placeholder="root">
+                    </div>
+                    <div class="input-group-touch">
+                        <label>Password</label>
+                        <input type="password" id="db-pass" placeholder="••••••••">
+                    </div>
+                    <div class="input-group-touch">
+                        <label>Database</label>
+                        <input type="text" id="db-name" placeholder="fintrack" value="fintrack">
+                    </div>
+                    <div class="toggle-group">
+                        <label>Enable SSL</label>
+                        <input type="checkbox" id="db-ssl" checked>
+                    </div>
+                    <button id="save-db-btn" class="btn-accent-touch">Save DB Credentials</button>
+                </div>
+
+                <div class="dashboard-card">
+                    <h3>Sync Options</h3>
+                    <div class="toggle-group">
+                        <label>Sync with Remote Server</label>
+                        <input type="checkbox" id="sync-remote-chk">
+                    </div>
+                    <input type="text" id="remote-api-url" placeholder="API endpoint..." value="http://127.0.0.1:5000">
+                    <button id="save-settings-btn" class="btn-accent-touch">Save Settings</button>
+                </div>
+                <div class="dashboard-card">
+                    <h3>About FinTrack</h3>
+                    <p>Version 2.0.1 (Mobile Front-end)</p>
+                    <p>Designed with premium Notion & Linear styles.</p>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- BOTTOM NAVIGATION BAR -->
+        <nav id="app-nav">
+            <button class="nav-item active" data-view="dashboard">
+                <span class="nav-icon">🏠</span>
+                <span class="nav-label">Home</span>
+            </button>
+            <button class="nav-item" data-view="spends">
+                <span class="nav-icon">📅</span>
+                <span class="nav-label">Spends</span>
+            </button>
+            <button class="nav-item" data-view="reports">
+                <span class="nav-icon">📊</span>
+                <span class="nav-label">Reports</span>
+            </button>
+            <button class="nav-item" data-view="templates">
+                <span class="nav-icon">🔁</span>
+                <span class="nav-label">Recurring</span>
+            </button>
+            <button class="nav-item" data-view="settings">
+                <span class="nav-icon">⚙️</span>
+                <span class="nav-label">Settings</span>
+            </button>
+        </nav>
+
+        <!-- BOTTOM DRAWER FOR ADDING TRANSACTION -->
+        <div id="add-sheet-overlay" class="sheet-overlay">
+            <div id="add-sheet" class="bottom-sheet">
+                <div class="sheet-header">
+                    <div class="drag-bar"></div>
+                    <h2>New Transaction</h2>
+                </div>
+                <div class="sheet-body">
+                    <div class="form-row">
+                        <label>Type</label>
+                        <select id="txn-type-select">
+                            <option value="expense">Expense</option>
+                            <option value="income">Income</option>
+                            <option value="saving">Saving</option>
+                            <option value="investment">Investment</option>
+                            <option value="donation">Donation</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>Actual Amount</label>
+                        <input type="number" id="txn-amount" placeholder="₹0.00" min="0.01" step="0.01">
+                    </div>
+                    <div class="form-row">
+                        <label>Expected Amount</label>
+                        <input type="number" id="txn-expected" placeholder="₹0.00" min="0.00" step="0.01">
+                    </div>
+                    <div class="form-row">
+                        <label>Account</label>
+                        <select id="txn-account">
+                            <option value="Bank">Bank</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Credit Card">Credit Card</option>
+                        </select>
+                    </div>
+                    <div class="form-row" id="source-row" style="display: none;">
+                        <label>Source</label>
+                        <select id="txn-source"></select>
+                    </div>
+                    <div class="form-row" id="category-row">
+                        <label>Category</label>
+                        <select id="txn-category"></select>
+                    </div>
+                    <div class="form-row">
+                        <label>Mode / Sub-label</label>
+                        <input type="text" id="txn-sublabel" placeholder="e.g. Mutual Fund, Emergency Fund">
+                    </div>
+                    <div class="form-row" id="bank-select-row">
+                        <label>Bank Name</label>
+                        <select id="txn-bank-name"></select>
+                    </div>
+                    <div class="form-row">
+                        <label>Notes</label>
+                        <input type="text" id="txn-notes" placeholder="Optional notes...">
+                    </div>
+                    <button id="save-txn-btn" class="btn-primary-touch submit-btn">Save Transaction</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>

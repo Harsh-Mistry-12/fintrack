@@ -122,6 +122,25 @@ class AddTransactionDialog(QDialog):
         self._form_layout.addWidget(sp_a)
         self._entries["amount"] = sp_a
 
+        # Expected Amount
+        lbl_exp = QLabel("Expected Amount *")
+        lbl_exp.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
+        sp_exp = QDoubleSpinBox()
+        sp_exp.setRange(0.00, 9999999.99)
+        sp_exp.setPrefix(f"{self._currency} ")
+        self._form_layout.addWidget(lbl_exp)
+        self._form_layout.addWidget(sp_exp)
+        self._entries["expected_amount"] = sp_exp
+
+        # Auto-set expected amount when actual amount is typed for the first time
+        sp_a.setProperty("prev_val", 0.0)
+        def _on_amt_changed(val):
+            prev = sp_a.property("prev_val")
+            if sp_exp.value() == 0 or sp_exp.value() == prev:
+                sp_exp.setValue(val)
+            sp_a.setProperty("prev_val", val)
+        sp_a.valueChanged.connect(_on_amt_changed)
+
         # Date
         lbl_d = QLabel("Date *")
         lbl_d.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
@@ -141,6 +160,14 @@ class AddTransactionDialog(QDialog):
             self._form_layout.addWidget(lbl)
             self._form_layout.addWidget(cb)
             self._entries["source"] = cb
+
+            lbl_p = QLabel("Account (Deposit To)")
+            lbl_p.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
+            cb_p = QComboBox()
+            cb_p.addItems(PAYMENT_METHODS)
+            self._form_layout.addWidget(lbl_p)
+            self._form_layout.addWidget(cb_p)
+            self._entries["payment"] = cb_p
 
         elif txn_type == "expense":
             lbl_c = QLabel("Category")
@@ -239,6 +266,7 @@ class AddTransactionDialog(QDialog):
 
         if self._current_type == "income":
             src_id = self._entries["source"].currentData()
+            payment = self._entries["payment"].currentText()
         elif self._current_type == "expense":
             cat_id = self._entries["category"].currentData()
             payment = self._entries["payment"].currentText()
@@ -252,6 +280,7 @@ class AddTransactionDialog(QDialog):
 
         bank_name = self._entries["bank_name"].currentData()
         notes = self._entries["notes"].text().strip() or None
+        expected_amt = self._entries["expected_amount"].value()
 
         try:
             txn_svc.add_transaction(
@@ -266,6 +295,7 @@ class AddTransactionDialog(QDialog):
                 bank_name=bank_name,
                 notes=notes,
                 is_recurring=is_rec,
+                expected_amount=expected_amt,
             )
             if is_rec and self._current_type == "expense":
                 cat_svc.add_recurring_template(

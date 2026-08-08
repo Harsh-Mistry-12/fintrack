@@ -141,19 +141,23 @@ class TransactionsView(QWidget):
         tc_layout = QVBoxLayout(tbl_card)
         tc_layout.setContentsMargins(10, 10, 10, 10)
 
-        self._table = QTableWidget(0, 6)
-        self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Category", "Payment Mode", "Amount"])
+        self._table = QTableWidget(0, 8)
+        self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Category", "Account", "Expected", "Actual", "Difference"])
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Fixed)
         self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Interactive)
         self._table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self._table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Interactive)
         self._table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Interactive)
         self._table.horizontalHeader().setSectionResizeMode(5, QHeaderView.Interactive)
+        self._table.horizontalHeader().setSectionResizeMode(6, QHeaderView.Interactive)
+        self._table.horizontalHeader().setSectionResizeMode(7, QHeaderView.Interactive)
         self._table.setColumnWidth(0, 32)
         self._table.setColumnWidth(1, 95)
         self._table.setColumnWidth(3, 110)
         self._table.setColumnWidth(4, 100)
-        self._table.setColumnWidth(5, 110)
+        self._table.setColumnWidth(5, 90)
+        self._table.setColumnWidth(6, 90)
+        self._table.setColumnWidth(7, 90)
         self._table.verticalHeader().setDefaultSectionSize(46)
         self._table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -258,6 +262,25 @@ class TransactionsView(QWidget):
         self._form_body_layout.addWidget(sp_a)
         self._entries["amount"] = sp_a
 
+        # Expected Amount
+        lbl_exp = QLabel("Expected Amount *")
+        lbl_exp.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; border: none;")
+        sp_exp = QDoubleSpinBox()
+        sp_exp.setRange(0.00, 9999999.99)
+        sp_exp.setPrefix(f"{self._currency} ")
+        self._form_body_layout.addWidget(lbl_exp)
+        self._form_body_layout.addWidget(sp_exp)
+        self._entries["expected_amount"] = sp_exp
+
+        # Auto-set expected amount when actual amount is typed for the first time
+        sp_a.setProperty("prev_val", 0.0)
+        def _on_amt_changed(val):
+            prev = sp_a.property("prev_val")
+            if sp_exp.value() == 0 or sp_exp.value() == prev:
+                sp_exp.setValue(val)
+            sp_a.setProperty("prev_val", val)
+        sp_a.valueChanged.connect(_on_amt_changed)
+
         lbl_d = QLabel("Date *")
         lbl_d.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; border: none;")
         dt_e = QDateEdit(QDate.currentDate())
@@ -276,6 +299,14 @@ class TransactionsView(QWidget):
             self._form_body_layout.addWidget(lbl_s)
             self._form_body_layout.addWidget(cb_s)
             self._entries["source"] = cb_s
+
+            lbl_p = QLabel("Account (Deposit To)")
+            lbl_p.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; border: none;")
+            cb_p = QComboBox()
+            cb_p.addItems(PAYMENT_METHODS)
+            self._form_body_layout.addWidget(lbl_p)
+            self._form_body_layout.addWidget(cb_p)
+            self._entries["payment"] = cb_p
 
         elif txn_type == "expense":
             lbl_c = QLabel("Category")
@@ -370,15 +401,15 @@ class TransactionsView(QWidget):
 
         # Update column headers based on active tab
         if self._active_type == "expense":
-            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Category", "Payment Mode", "Amount"])
+            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Category", "Account", "Expected", "Actual", "Difference"])
         elif self._active_type == "income":
-            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Source", "Payment Mode", "Amount"])
+            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Source", "Account", "Expected", "Actual", "Difference"])
         elif self._active_type == "saving":
-            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Saving Goal", "Mode of Saving", "Amount"])
+            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Saving Goal", "Account", "Expected", "Actual", "Difference"])
         elif self._active_type == "investment":
-            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Investment Type", "Payment Mode", "Amount"])
+            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Investment Type", "Account", "Expected", "Actual", "Difference"])
         elif self._active_type == "donation":
-            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Recipient / Cause", "Payment Mode", "Amount"])
+            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Recipient / Cause", "Account", "Expected", "Actual", "Difference"])
 
         txns = txn_svc.get_transactions(budget_id=self._budget["id"], txn_type=self._active_type)
         self._current_txns = txns
@@ -420,16 +451,42 @@ class TransactionsView(QWidget):
             if t["bank_name"]:
                 pay_str += f" ({t['bank_name']})"
 
+            expected = t.get("expected_amount", 0.0)
+            actual = t["amount"]
+            if t["type"] == "income":
+                diff = actual - expected
+            else:
+                diff = expected - actual
+
+            diff_color = COLORS["TEXT_PRIMARY"]
+            sign = ""
+            if diff > 0:
+                diff_color = COLORS["COLOR_INCOME"]
+                sign = "+"
+            elif diff < 0:
+                diff_color = COLORS["COLOR_EXPENSE"]
+                sign = "-"
+
+            item_exp = QTableWidgetItem(f"{self._currency}{expected:,.2f}")
+            item_act = QTableWidgetItem(f"{self._currency}{actual:,.2f}")
+            item_diff = QTableWidgetItem(f"{sign}{self._currency}{abs(diff):,.2f}")
+
+            item_exp.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            item_act.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            item_diff.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+            item_act.setForeground(QColor(color))
+            item_diff.setForeground(QColor(diff_color))
+
             items = [
                 QTableWidgetItem(t["date_str"]),
                 QTableWidgetItem(notes_str),
                 QTableWidgetItem(cat_or_src),
                 QTableWidgetItem(pay_str),
-                QTableWidgetItem(f"{self._currency}{t['amount']:,.2f}"),
+                item_exp,
+                item_act,
+                item_diff
             ]
-
-            items[4].setForeground(QColor(color))
-            items[4].setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
             for col_idx, item in enumerate(items, start=1):
                 item.setData(Qt.UserRole, t["id"])
@@ -452,6 +509,8 @@ class TransactionsView(QWidget):
 
         e = self._entries
         e["amount"].setValue(txn["amount"])
+        if "expected_amount" in e:
+            e["expected_amount"].setValue(txn.get("expected_amount", 0.0))
         qd = QDate(txn["date"].year, txn["date"].month, txn["date"].day)
         e["date"].setDate(qd)
         e["notes"].setText(txn["notes"] or "")
@@ -536,6 +595,7 @@ class TransactionsView(QWidget):
 
         if self._active_type == "income":
             src_id = self._entries["source"].currentData()
+            payment = self._entries["payment"].currentText()
         elif self._active_type == "expense":
             cat_id = self._entries["category"].currentData()
             payment = self._entries["payment"].currentText()
@@ -549,12 +609,14 @@ class TransactionsView(QWidget):
 
         bank_name = self._entries["bank_name"].currentData()
         notes = self._entries["notes"].text().strip() or None
+        expected_amt = self._entries["expected_amount"].value()
 
         try:
             if self._edit_txn_id:
                 txn_svc.update_transaction(
                     self._edit_txn_id,
                     amount=amt,
+                    expected_amount=expected_amt,
                     date=txn_date,
                     category_id=cat_id,
                     source_id=src_id,
@@ -576,6 +638,7 @@ class TransactionsView(QWidget):
                     bank_name=bank_name,
                     notes=notes,
                     is_recurring=is_rec,
+                    expected_amount=expected_amt,
                 )
                 if is_rec and self._active_type == "expense":
                     cat_svc.add_recurring_template(

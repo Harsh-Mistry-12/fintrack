@@ -51,7 +51,26 @@ def load_config() -> configparser.ConfigParser:
     global _config
     if _config is None:
         _config = configparser.ConfigParser()
-        _config.read(_config_path(), encoding="utf-8")
+        path = _config_path()
+        if not os.path.exists(path):
+            _config["database"] = {
+                "host": "127.0.0.1",
+                "port": "3306",
+                "user": "root",
+                "password": "",
+                "database": "budget_tracker",
+            }
+            _config["app"] = {
+                "currency_symbol": "₹",
+                "carry_forward_default": "true",
+                "backup_on_close": "true",
+            }
+            _config["paths"] = {
+                "backup_dir": "data/backups",
+            }
+            save_config(_config)
+        else:
+            _config.read(path, encoding="utf-8")
     return _config
 
 
@@ -63,7 +82,7 @@ def save_config(cfg: configparser.ConfigParser) -> None:
         cfg.write(f)
 
 
-def test_connection(host: str, port: str, user: str, password: str, database: str) -> tuple[bool, str]:
+def test_connection(host: str, port: str, user: str, password: str, database: str, ssl_ca: str = "") -> tuple[bool, str]:
     """Test MySQL connection with given parameters."""
     try:
         url = URL.create(
@@ -74,7 +93,10 @@ def test_connection(host: str, port: str, user: str, password: str, database: st
             port=int(port),
             database=database,
         )
-        engine = create_engine(url, connect_args={"connect_timeout": 3})
+        connect_args = {"connect_timeout": 3}
+        if ssl_ca:
+            connect_args["ssl"] = {"ca": ssl_ca}
+        engine = create_engine(url, connect_args=connect_args)
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         return True, "Success"
@@ -87,7 +109,7 @@ def test_connection(host: str, port: str, user: str, password: str, database: st
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _ensure_database_exists(
-    user: str, password: str | None, host: str, port: int, database: str
+    user: str, password: str | None, host: str, port: int, database: str, ssl_ca: str = ""
 ) -> None:
     """
     Connect to MySQL *without* specifying a target database, then
@@ -101,7 +123,10 @@ def _ensure_database_exists(
         port=port,
         query={"charset": "utf8mb4"},
     )
-    tmp = create_engine(server_url, pool_pre_ping=True, echo=False)
+    connect_args = {"connect_timeout": 5}
+    if ssl_ca:
+        connect_args["ssl"] = {"ca": ssl_ca}
+    tmp = create_engine(server_url, pool_pre_ping=True, echo=False, connect_args=connect_args)
     try:
         with tmp.connect() as conn:
             conn.execute(
@@ -111,6 +136,8 @@ def _ensure_database_exists(
                 )
             )
             conn.commit()
+    except Exception as e:
+        print(f"Skipping database auto-creation: {e}")
     finally:
         tmp.dispose()
 
@@ -141,9 +168,10 @@ def init_engine():
     user     = cfg.get("user",     "root")
     password = cfg.get("password", "")
     database = cfg.get("database", "budget_tracker")
+    ssl_ca   = cfg.get("ssl_ca",   "")
 
     # Step 1 – make sure the schema exists
-    _ensure_database_exists(user, password, host, port, database)
+    _ensure_database_exists(user, password, host, port, database, ssl_ca=ssl_ca)
 
     # Step 2 – connect with the target database
     db_url = URL.create(
@@ -155,7 +183,17 @@ def init_engine():
         database=database,
         query={"charset": "utf8mb4"},
     )
-    _engine = create_engine(db_url, pool_pre_ping=True, echo=False)
+    connect_args = {"connect_timeout": 5}
+    if ssl_ca:
+        connect_args["ssl"] = {"ca": ssl_ca}
+    _engine = create_engine(
+        db_url,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        pool_timeout=5,
+        echo=False,
+        connect_args=connect_args
+    )
     _SessionLocal = sessionmaker(
         autocommit=False,
         autoflush=False,
@@ -222,6 +260,30 @@ def init_db() -> None:
 
         try:
             conn.execute(text("ALTER TABLE recurring_templates ADD COLUMN bank_name VARCHAR(100) NULL"))
+            conn.commit()
+        except Exception:
+            pass
+
+        try:
+            conn.execute(text("ALTER TABLE transactions ADD COLUMN expected_amount DECIMAL(12, 2) NULL DEFAULT 0"))
+            conn.commit()
+        except Exception:
+            pass
+
+        try:
+            conn.execute(text("ALTER TABLE budgets ADD COLUMN start_cash DECIMAL(12, 2) NULL DEFAULT 0"))
+            conn.commit()
+        except Exception:
+            pass
+
+        try:
+            conn.execute(text("ALTER TABLE budgets ADD COLUMN start_bank DECIMAL(12, 2) NULL DEFAULT 0"))
+            conn.commit()
+        except Exception:
+            pass
+
+        try:
+            conn.execute(text("ALTER TABLE budgets ADD COLUMN start_card DECIMAL(12, 2) NULL DEFAULT 0"))
             conn.commit()
         except Exception:
             pass

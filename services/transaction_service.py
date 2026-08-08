@@ -11,7 +11,8 @@ import calendar
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
+from sqlalchemy.orm import joinedload
 
 from db.database import db_session
 from db.models import Budget, Transaction, ExpenseCategory, IncomeSource
@@ -27,6 +28,7 @@ def _txn_to_dict(t: Transaction) -> dict:
         "budget_id":      t.budget_id,
         "type":           t.type,
         "amount":         float(t.amount),
+        "expected_amount": float(t.expected_amount or 0),
         "date":           t.date,
         "date_str":       t.date.strftime("%d %b %Y") if t.date else "",
         "category_id":    t.category_id,
@@ -65,6 +67,7 @@ def add_transaction(
     bank_name:      Optional[str] = None,
     notes:          Optional[str] = None,
     is_recurring:   bool = False,
+    expected_amount: float = 0,
 ) -> dict:
     """Insert a new transaction and return its dict representation."""
     with db_session() as session:
@@ -72,6 +75,7 @@ def add_transaction(
             budget_id      = budget_id,
             type           = txn_type,
             amount         = amount,
+            expected_amount = expected_amount,
             date           = txn_date,
             category_id    = category_id,
             source_id      = source_id,
@@ -99,8 +103,7 @@ def get_transactions(
     with db_session() as session:
         q = (
             session.query(Transaction)
-            .outerjoin(Transaction.category)
-            .outerjoin(Transaction.source)
+            .options(joinedload(Transaction.category), joinedload(Transaction.source))
         )
         if budget_id   is not None: q = q.filter(Transaction.budget_id   == budget_id)
         if txn_type    is not None: q = q.filter(Transaction.type        == txn_type)
@@ -124,7 +127,7 @@ def get_transactions(
 def update_transaction(transaction_id: int, **kwargs) -> dict:
     """Update one or more fields of a transaction by ID."""
     allowed = {
-        "type", "amount", "date", "category_id", "source_id",
+        "type", "amount", "expected_amount", "date", "category_id", "source_id",
         "sub_label", "payment_method", "bank_name", "notes",
     }
     with db_session() as session:
@@ -156,14 +159,20 @@ def get_monthly_summary(budget_id: int) -> dict:
     """
     with db_session() as session:
         rows = (
-            session.query(Transaction.type, func.sum(Transaction.amount))
+            session.query(
+                Transaction.type, 
+                func.sum(Transaction.amount),
+                func.sum(Transaction.expected_amount)
+            )
             .filter_by(budget_id=budget_id)
             .group_by(Transaction.type)
             .all()
         )
         totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
-        for txn_type, total in rows:
+        expected_totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
+        for txn_type, total, exp_total in rows:
             totals[txn_type] = float(total or 0)
+            expected_totals[txn_type] = float(exp_total or 0)
 
         allocated = totals["saving"] + totals["investment"] + totals["donation"]
         net       = totals["income"] - totals["expense"] - allocated
@@ -171,12 +180,49 @@ def get_monthly_summary(budget_id: int) -> dict:
         budget = session.get(Budget, budget_id)
         cf = float(budget.carry_forward_amount or 0) if (budget and budget.carry_forward_enabled) else 0.0
 
+        txns = session.query(Transaction).filter_by(budget_id=budget_id).all()
+        
+        account_summary = {
+            "Bank": {"spent": 0.0, "income": 0.0},
+            "Cash": {"spent": 0.0, "income": 0.0},
+            "Credit Card": {"spent": 0.0, "income": 0.0},
+        }
+        
+        for t in txns:
+            method_key = t.payment_method or "Bank"
+            amount_val = float(t.amount or 0)
+            
+            if t.type == "income":
+                if method_key not in account_summary:
+                    account_summary[method_key] = {"spent": 0.0, "income": 0.0}
+                account_summary[method_key]["income"] += amount_val
+            else:
+                if method_key == "Cash":
+                    # Case 1: saving is Cash and selected bank is some bank (e.g. HDFC Bank) -> Withdrawn from Bank, so Bank spent
+                    if t.type == "saving" and t.bank_name and t.bank_name != "Cash":
+                        account_summary["Bank"]["spent"] += amount_val
+                    # Case 2: normal cash spend (payment method cash and mode of payment is cash or empty)
+                    elif t.bank_name == "Cash" or not t.bank_name:
+                        account_summary["Cash"]["spent"] += amount_val
+                    else:
+                        # Fallback case: if payment method is cash but bank name is set to a bank, count as Bank spent
+                        account_summary["Bank"]["spent"] += amount_val
+                else:
+                    if method_key not in account_summary:
+                        account_summary[method_key] = {"spent": 0.0, "income": 0.0}
+                    account_summary[method_key]["spent"] += amount_val
+
         return {
             **totals,
             "allocated":  allocated,
             "net":        net,
             "carry_forward": cf,
             "available":  net + cf,
+            "expected_income": expected_totals["income"],
+            "expected_expense": expected_totals["expense"] + expected_totals["saving"] + expected_totals["investment"] + expected_totals["donation"],
+            "actual_income": totals["income"],
+            "actual_expense": totals["expense"] + allocated,
+            "account_summary": account_summary
         }
 
 
@@ -227,27 +273,36 @@ def get_trend_data(n_months: int = 6) -> dict:
     """
     with db_session() as session:
         labels, income_vals, expense_vals, net_vals = [], [], [], []
-
+        target_months = []
         for i in range(n_months - 1, -1, -1):
             m, y = _months_back(i)
-            labels.append(f"{calendar.month_abbr[m]} {y}")
+            target_months.append((m, y))
 
-            budget = session.query(Budget).filter_by(month=m, year=y).first()
-            if not budget:
-                income_vals.append(0.0)
-                expense_vals.append(0.0)
-                net_vals.append(0.0)
-                continue
+        filters = [((Budget.month == m) & (Budget.year == y)) for m, y in target_months]
+        budgets = session.query(Budget).filter(or_(*filters)).all()
+        budget_map = {(b.month, b.year): b for b in budgets}
 
+        budget_ids = [b.id for b in budgets]
+        sums = {}
+        if budget_ids:
             rows = (
-                session.query(Transaction.type, func.sum(Transaction.amount))
-                .filter_by(budget_id=budget.id)
-                .group_by(Transaction.type)
+                session.query(Transaction.budget_id, Transaction.type, func.sum(Transaction.amount))
+                .filter(Transaction.budget_id.in_(budget_ids))
+                .group_by(Transaction.budget_id, Transaction.type)
                 .all()
             )
+            for bid, txn_type, total in rows:
+                if bid not in sums:
+                    sums[bid] = {}
+                sums[bid][txn_type] = float(total or 0)
+
+        for m, y in target_months:
+            labels.append(f"{calendar.month_abbr[m]} {y}")
+            budget = budget_map.get((m, y))
+
             totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
-            for txn_type, total in rows:
-                totals[txn_type] = float(total or 0)
+            if budget and budget.id in sums:
+                totals.update(sums[budget.id])
 
             inc = totals["income"]
             exp = totals["expense"] + totals["saving"] + totals["investment"] + totals["donation"]
@@ -262,28 +317,37 @@ def get_savings_investment_trend(n_months: int = 12) -> dict:
     """Return month-over-month savings and investment amounts."""
     with db_session() as session:
         labels, saving_vals, invest_vals, donation_vals = [], [], [], []
-
+        target_months = []
         for i in range(n_months - 1, -1, -1):
             m, y = _months_back(i)
-            labels.append(f"{calendar.month_abbr[m]} {y}")
+            target_months.append((m, y))
 
-            budget = session.query(Budget).filter_by(month=m, year=y).first()
-            if not budget:
-                saving_vals.append(0.0)
-                invest_vals.append(0.0)
-                donation_vals.append(0.0)
-                continue
+        filters = [((Budget.month == m) & (Budget.year == y)) for m, y in target_months]
+        budgets = session.query(Budget).filter(or_(*filters)).all()
+        budget_map = {(b.month, b.year): b for b in budgets}
 
+        budget_ids = [b.id for b in budgets]
+        sums = {}
+        if budget_ids:
             rows = (
-                session.query(Transaction.type, func.sum(Transaction.amount))
-                .filter(Transaction.budget_id == budget.id,
+                session.query(Transaction.budget_id, Transaction.type, func.sum(Transaction.amount))
+                .filter(Transaction.budget_id.in_(budget_ids),
                         Transaction.type.in_(["saving", "investment", "donation"]))
-                .group_by(Transaction.type)
+                .group_by(Transaction.budget_id, Transaction.type)
                 .all()
             )
+            for bid, txn_type, total in rows:
+                if bid not in sums:
+                    sums[bid] = {}
+                sums[bid][txn_type] = float(total or 0)
+
+        for m, y in target_months:
+            labels.append(f"{calendar.month_abbr[m]} {y}")
+            budget = budget_map.get((m, y))
+
             totals = {"saving": 0.0, "investment": 0.0, "donation": 0.0}
-            for txn_type, total in rows:
-                totals[txn_type] = float(total or 0)
+            if budget and budget.id in sums:
+                totals.update(sums[budget.id])
 
             saving_vals.append(totals["saving"])
             invest_vals.append(totals["investment"])
@@ -365,34 +429,50 @@ def get_range_trend_data(start_date: date, end_date: date) -> dict:
         cur_year, cur_month = start_date.year, start_date.month
         end_year, end_month = end_date.year, end_date.month
 
+        target_months = []
         while (cur_year, cur_month) <= (end_year, end_month):
-            labels.append(f"{calendar.month_abbr[cur_month]} {cur_year}")
-
-            budget = session.query(Budget).filter_by(month=cur_month, year=cur_year).first()
-            if not budget:
-                income_vals.append(0.0)
-                expense_vals.append(0.0)
-            else:
-                rows = (
-                    session.query(Transaction.type, func.sum(Transaction.amount))
-                    .filter(Transaction.budget_id == budget.id,
-                            Transaction.date >= start_date,
-                            Transaction.date <= end_date)
-                    .group_by(Transaction.type)
-                    .all()
-                )
-                totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
-                for txn_type, total in rows:
-                    totals[txn_type] = float(total or 0)
-                income_vals.append(totals["income"])
-                expense_vals.append(
-                    totals["expense"] + totals["saving"] + totals["investment"] + totals["donation"]
-                )
-
-            # Advance by one month
+            target_months.append((cur_month, cur_year))
             cur_month += 1
             if cur_month > 12:
                 cur_month = 1
                 cur_year += 1
+
+        if not target_months:
+            return {"labels": [], "income": [], "expense": []}
+
+        filters = [((Budget.month == m) & (Budget.year == y)) for m, y in target_months]
+        budgets = session.query(Budget).filter(or_(*filters)).all()
+        budget_map = {(b.month, b.year): b for b in budgets}
+
+        budget_ids = [b.id for b in budgets]
+        sums = {}
+        if budget_ids:
+            rows = (
+                session.query(Transaction.budget_id, Transaction.type, func.sum(Transaction.amount))
+                .filter(
+                    Transaction.budget_id.in_(budget_ids),
+                    Transaction.date >= start_date,
+                    Transaction.date <= end_date
+                )
+                .group_by(Transaction.budget_id, Transaction.type)
+                .all()
+            )
+            for bid, txn_type, total in rows:
+                if bid not in sums:
+                    sums[bid] = {}
+                sums[bid][txn_type] = float(total or 0)
+
+        for cur_month, cur_year in target_months:
+            labels.append(f"{calendar.month_abbr[cur_month]} {cur_year}")
+            budget = budget_map.get((cur_month, cur_year))
+
+            totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
+            if budget and budget.id in sums:
+                totals.update(sums[budget.id])
+
+            income_vals.append(totals["income"])
+            expense_vals.append(
+                totals["expense"] + totals["saving"] + totals["investment"] + totals["donation"]
+            )
 
         return {"labels": labels, "income": income_vals, "expense": expense_vals}
