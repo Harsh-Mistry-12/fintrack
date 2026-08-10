@@ -24,6 +24,7 @@ from ui.styles.theme import COLORS, TYPE_META
 
 class DashboardView(QWidget):
     month_changed = Signal(int, int)
+    navigate_transactions = Signal(str)
 
     def __init__(self, currency: str = "₹", parent=None):
         super().__init__(parent)
@@ -84,17 +85,25 @@ class DashboardView(QWidget):
 
         root.addLayout(header)
 
-        # Row 1: 4 Equal Cards
+        # Row 1: 5 Equal Cards
         cards_row = QHBoxLayout()
         cards_row.setSpacing(12)
 
-        self._card_income  = SummaryCard("Income", "💰", COLORS["COLOR_INCOME"], currency=self._currency)
-        self._card_expense = SummaryCard("Expenses", "💸", COLORS["COLOR_EXPENSE"], currency=self._currency)
-        self._card_alloc   = SummaryCard("Savings + Investments", "🏦", COLORS["COLOR_SAVING"], currency=self._currency)
-        self._card_net     = SummaryCard("Available Balance", "💵", COLORS["ACCENT"], currency=self._currency)
+        self._card_income   = SummaryCard("Income", "💰", COLORS["COLOR_INCOME"], currency=self._currency)
+        self._card_cashback = SummaryCard("Cashback Earned", "🎁", COLORS["COLOR_CASHBACK"], currency=self._currency)
+        self._card_expense  = SummaryCard("Expenses", "💸", COLORS["COLOR_EXPENSE"], currency=self._currency)
+        self._card_alloc    = SummaryCard("Savings + Investments", "🏦", COLORS["COLOR_SAVING"], currency=self._currency)
+        self._card_net      = SummaryCard("Available Balance", "💵", COLORS["ACCENT"], currency=self._currency)
         self._card_net.set_signed(True)
 
+        self._card_income.clicked.connect(lambda: self.navigate_transactions.emit("income"))
+        self._card_cashback.clicked.connect(lambda: self.navigate_transactions.emit("cashback"))
+        self._card_expense.clicked.connect(lambda: self.navigate_transactions.emit("expense"))
+        self._card_alloc.clicked.connect(lambda: self.navigate_transactions.emit("saving"))
+        self._card_net.clicked.connect(lambda: self.navigate_transactions.emit("expense"))
+
         cards_row.addWidget(self._card_income)
+        cards_row.addWidget(self._card_cashback)
         cards_row.addWidget(self._card_expense)
         cards_row.addWidget(self._card_alloc)
         cards_row.addWidget(self._card_net)
@@ -331,7 +340,9 @@ class DashboardView(QWidget):
             f"Expected Expense: {self._currency}{exp_exp:,.2f} | Actual Expense: {self._currency}{act_exp:,.2f}{habit_str}"
         )
 
+        cb_val = summary.get("cashback", 0.0)
         self._card_income.set_amount(summary["income"], sub_text=f"incl. {self._currency}{summary['carry_forward']:,.0f} carry-fwd" if self._budget["carry_forward_enabled"] else "")
+        self._card_cashback.set_amount(cb_val)
         self._card_expense.set_amount(summary["expense"])
         self._card_alloc.set_amount(summary["allocated"], sub_text=f"Sav {self._currency}{summary['saving']:,.0f} • Inv {self._currency}{summary['investment']:,.0f}")
         self._card_net.set_amount(summary["available"])
@@ -378,7 +389,7 @@ class DashboardView(QWidget):
             for t in ac_txns:
                 meta = TYPE_META.get(t["type"], {})
                 label = t.get("category_name") or t.get("source_name") or t.get("sub_label") or t["type"].title()
-                sign = "+" if t["type"] == "income" else "-"
+                sign = "+" if t["type"] in ("income", "cashback") else "-"
                 item = QListWidgetItem(f"{meta.get('icon', '•')} {t['date_str']} · {label:<14} {sign}{self._currency}{t['amount']:,.2f}")
                 item.setForeground(QColor(meta.get("color", COLORS["TEXT_PRIMARY"])))
                 p_list.addItem(item)

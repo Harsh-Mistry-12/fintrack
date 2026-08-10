@@ -4,13 +4,15 @@ SummaryCard — PySide6 modern compact financial stat card.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame
 from ui.styles.theme import COLORS
 
 
 class SummaryCard(QFrame):
+    clicked = Signal()
+
     def __init__(
         self,
         title: str,
@@ -24,8 +26,10 @@ class SummaryCard(QFrame):
         self._currency = currency
         self._is_signed = False
 
+        self.setCursor(Qt.PointingHandCursor)
         self.setStyleSheet(
             f"QFrame {{ background-color: {COLORS['BG_CARD']}; border: 1px solid {COLORS['BORDER']}; border-radius: 12px; }}"
+            f"QFrame:hover {{ border: 1px solid {accent_color}; }}"
         )
 
         root = QHBoxLayout(self)
@@ -94,3 +98,8 @@ class SummaryCard(QFrame):
 
     def set_currency(self, symbol: str) -> None:
         self._currency = symbol
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)

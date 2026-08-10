@@ -21,7 +21,7 @@ from db.database import Base
 # Shared type constant
 # ─────────────────────────────────────────────────────────────────────────────
 
-TRANSACTION_TYPES = ("income", "expense", "saving", "investment", "donation")
+TRANSACTION_TYPES = ("income", "expense", "saving", "investment", "donation", "cashback")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -160,3 +160,49 @@ class RecurringTemplate(Base):
 
     category = relationship("ExpenseCategory", back_populates="recurring_templates", foreign_keys=[category_id])
     source   = relationship("IncomeSource",    back_populates="recurring_templates", foreign_keys=[source_id])
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Investment Portfolio
+# ─────────────────────────────────────────────────────────────────────────────
+
+INVESTMENT_CATEGORIES = (
+    "Mutual Fund",
+    "Physical Asset",
+    "Stocks / Equities",
+    "Fixed Deposit",
+    "Real Estate",
+    "Crypto",
+    "PPF / NPS",
+    "Other",
+)
+
+INVESTMENT_MODES = (
+    "SIP",
+    "Lump Sum",
+    "Physical Purchase",
+)
+
+
+class InvestmentPortfolio(Base):
+    """
+    Detailed investment asset model (Mutual Funds, Physical Gold/Silver, Stocks, FDs, Real Estate, etc.).
+    """
+
+    __tablename__ = "investment_portfolio"
+
+    id              = Column(Integer,        primary_key=True, autoincrement=True)
+    name            = Column(String(150),    nullable=False)
+    category        = Column(String(50),     nullable=False)
+    institution     = Column(String(100),    nullable=True)
+    mode            = Column(String(50),     nullable=False, default="SIP")
+    amount_invested = Column(Numeric(12, 2), nullable=False, default=0)
+    sip_amount      = Column(Numeric(12, 2), nullable=False, default=0)
+    current_value   = Column(Numeric(12, 2), nullable=False, default=0)
+    quantity        = Column(String(50),     nullable=True)
+    start_date      = Column(Date,           nullable=False)
+    folio_number    = Column(String(100),    nullable=True)
+    status          = Column(String(20),     nullable=False, default="Active")
+    notes           = Column(Text,           nullable=True)
+    created_at      = Column(DateTime,       nullable=False, default=datetime.utcnow)
+

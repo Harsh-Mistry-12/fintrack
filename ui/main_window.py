@@ -16,6 +16,7 @@ from db.database import load_config
 import services.export_service as exp_svc
 from ui.views.dashboard_view import DashboardView
 from ui.views.transactions_view import TransactionsView
+from ui.views.investments_view import InvestmentsView
 from ui.views.reports_view import ReportsView
 from ui.views.categories_view import CategoriesView
 from ui.views.history_view import HistoryView
@@ -30,7 +31,7 @@ class MainWindow(QMainWindow):
         cfg = load_config()
         currency = cfg.get("app", "currency_symbol", fallback="₹")
 
-        self.setWindowTitle("Monthly Budget Tracker")
+        self.setWindowTitle("FinTrack")
         self.resize(1600, 900)
         self.setMinimumSize(1200, 700)
         self.setStyleSheet(GLOBAL_QSS)
@@ -40,7 +41,7 @@ class MainWindow(QMainWindow):
         self._cur_month = today.month
         self._cur_year = today.year
         self._current_view_name = "dashboard"
-        self._dirty_views = {"dashboard", "transactions", "reports", "categories", "history"}
+        self._dirty_views = {"dashboard", "transactions", "investments", "reports", "categories", "history"}
 
         self._build_ui(currency)
         self._show_view("dashboard")
@@ -62,7 +63,7 @@ class MainWindow(QMainWindow):
         sb_layout.setContentsMargins(12, 20, 12, 20)
         sb_layout.setSpacing(4)
 
-        logo = QLabel("💳 BudgetTracker")
+        logo = QLabel("💳 FinTrack")
         logo.setFont(QFont("Segoe UI", 14, QFont.Bold))
         logo.setStyleSheet(f"color: {COLORS['ACCENT']}; padding-left: 8px; margin-bottom: 20px;")
         sb_layout.addWidget(logo)
@@ -70,6 +71,7 @@ class MainWindow(QMainWindow):
         nav_items = [
             ("dashboard",    "🏠  Dashboard"),
             ("transactions", "📅  Transactions"),
+            ("investments",  "📈  Investments"),
             ("reports",      "📊  Reports"),
             ("categories",   "🏷  Categories"),
             ("history",      "📜  History"),
@@ -104,6 +106,7 @@ class MainWindow(QMainWindow):
         self.views = {
             "dashboard":    DashboardView(currency=currency),
             "transactions": TransactionsView(currency=currency),
+            "investments":  InvestmentsView(currency=currency),
             "reports":      ReportsView(currency=currency),
             "categories":   CategoriesView(),
             "history":      HistoryView(currency=currency),
@@ -112,6 +115,9 @@ class MainWindow(QMainWindow):
 
         # Connect synchronization signals
         self.views["dashboard"].month_changed.connect(self._on_month_changed)
+        self.views["dashboard"].navigate_transactions.connect(self.navigate_to_transactions)
+        self.views["investments"].data_updated.connect(self._refresh_all_views)
+        self.views["reports"].navigate_transactions.connect(self.navigate_to_transactions)
         self.views["transactions"].month_changed.connect(self._on_month_changed)
         self.views["transactions"].data_updated.connect(self._refresh_all_views)
         self.views["categories"].category_changed.connect(self._on_categories_changed)
@@ -120,6 +126,12 @@ class MainWindow(QMainWindow):
             self._stack.addWidget(view)
 
         root.addWidget(self._stack)
+
+    def navigate_to_transactions(self, txn_type: str = "expense"):
+        self._show_view("transactions")
+        txn_view = self.views["transactions"]
+        if hasattr(txn_view, "_switch_type"):
+            txn_view._switch_type(txn_type)
 
     def _make_nav_cmd(self, view_name: str):
         return lambda: self._show_view(view_name)
@@ -147,7 +159,7 @@ class MainWindow(QMainWindow):
             self._dirty_views.discard(name)
 
     def _mark_all_dirty(self):
-        self._dirty_views = {"dashboard", "transactions", "reports", "categories", "history"}
+        self._dirty_views = {"dashboard", "transactions", "investments", "reports", "categories", "history"}
 
     def _load_active_view(self):
         name = self._current_view_name

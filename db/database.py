@@ -287,3 +287,15 @@ def init_db() -> None:
             conn.commit()
         except Exception:
             pass
+
+        try:
+            conn.execute(text("ALTER TABLE transactions MODIFY COLUMN type ENUM('income', 'expense', 'saving', 'investment', 'donation', 'cashback') NOT NULL"))
+            conn.commit()
+        except Exception:
+            pass
+
+        try:
+            conn.execute(text("ALTER TABLE recurring_templates MODIFY COLUMN type ENUM('income', 'expense', 'saving', 'investment', 'donation', 'cashback') NOT NULL"))
+            conn.commit()
+        except Exception:
+            pass

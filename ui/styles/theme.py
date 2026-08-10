@@ -21,6 +21,7 @@ COLORS: dict[str, str] = {
     "COLOR_SAVING":     "#38BDF8",   # Sky Blue
     "COLOR_INVESTMENT": "#8B5CF6",   # Purple
     "COLOR_DONATION":   "#F59E0B",   # Amber
+    "COLOR_CASHBACK":   "#06B6D4",   # Cyan / Teal
 
     "TEXT_PRIMARY":   "#F8FAFC",   # White
     "TEXT_SECONDARY": "#94A3B8",   # Light Gray
@@ -36,16 +37,37 @@ TYPE_META: dict[str, dict] = {
     "saving":     {"label": "Saving",     "color": COLORS["COLOR_SAVING"],     "icon": "🏦"},
     "investment": {"label": "Investment", "color": COLORS["COLOR_INVESTMENT"], "icon": "📈"},
     "donation":   {"label": "Donation",   "color": COLORS["COLOR_DONATION"],   "icon": "❤️"},
+    "cashback":   {"label": "Cashback",   "color": COLORS["COLOR_CASHBACK"],   "icon": "🎁"},
 }
 
-TRANSACTION_TYPES = ["income", "expense", "saving", "investment", "donation"]
+TRANSACTION_TYPES = ["income", "expense", "saving", "investment", "donation", "cashback"]
 PAYMENT_METHODS          = ["Bank", "Cash", "Credit Card"]
 SAVING_PAYMENT_MODES     = ["Bank", "Cash", "Credit Card"]
 INVESTMENT_PAYMENT_MODES = ["Bank", "Cash", "Credit Card"]
 DONATION_PAYMENT_MODES   = ["Bank", "Cash", "Credit Card"]
+CASHBACK_PAYMENT_MODES   = ["Bank", "Cash", "Credit Card"]
+CASHBACK_SOURCES         = ["Credit Card Reward", "UPI Cashback", "Store Discount / Refund", "App Reward", "Bank Interest / Reward", "Other"]
 
 INVESTMENT_TYPES  = ["Mutual Fund", "Stocks / Equities", "Fixed Deposit", "Crypto", "Gold / Silver", "Real Estate", "PPF / NPS", "Bonds", "Other"]
 SAVING_LABELS     = ["Emergency Fund", "Goal-based Saving", "House / Down Payment", "Vacation Fund", "Education Fund", "General Savings", "Other"]
+
+# Animation timing & easing constants
+ANIMATION_DURATIONS = {
+    "FAST": 200,      # Hover, micro-interactions
+    "NORMAL": 300,    # Crossfades, drawer slide
+    "SLOW": 450,      # Chart entrance sweeps, count-ups
+}
+
+GLASS_CARD_QSS = f"""
+QFrame {{
+    background-color: rgba(22, 30, 46, 0.85);
+    border: 1px solid {COLORS['BORDER_LIGHT']};
+    border-radius: 14px;
+}}
+QFrame:hover {{
+    border: 1px solid {COLORS['ACCENT']};
+}}
+"""
 
 # Global PySide6 Qt Stylesheet
 GLOBAL_QSS = f"""

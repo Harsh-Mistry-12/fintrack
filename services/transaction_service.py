@@ -168,14 +168,15 @@ def get_monthly_summary(budget_id: int) -> dict:
             .group_by(Transaction.type)
             .all()
         )
-        totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
-        expected_totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
+        totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation", "cashback")}
+        expected_totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation", "cashback")}
         for txn_type, total, exp_total in rows:
             totals[txn_type] = float(total or 0)
             expected_totals[txn_type] = float(exp_total or 0)
 
         allocated = totals["saving"] + totals["investment"] + totals["donation"]
-        net       = totals["income"] - totals["expense"] - allocated
+        total_income = totals["income"] + totals["cashback"]
+        net       = total_income - totals["expense"] - allocated
 
         budget = session.get(Budget, budget_id)
         cf = float(budget.carry_forward_amount or 0) if (budget and budget.carry_forward_enabled) else 0.0
@@ -192,7 +193,7 @@ def get_monthly_summary(budget_id: int) -> dict:
             method_key = t.payment_method or "Bank"
             amount_val = float(t.amount or 0)
             
-            if t.type == "income":
+            if t.type in ("income", "cashback"):
                 if method_key not in account_summary:
                     account_summary[method_key] = {"spent": 0.0, "income": 0.0}
                 account_summary[method_key]["income"] += amount_val
@@ -218,9 +219,9 @@ def get_monthly_summary(budget_id: int) -> dict:
             "net":        net,
             "carry_forward": cf,
             "available":  net + cf,
-            "expected_income": expected_totals["income"],
+            "expected_income": expected_totals["income"] + expected_totals["cashback"],
             "expected_expense": expected_totals["expense"] + expected_totals["saving"] + expected_totals["investment"] + expected_totals["donation"],
-            "actual_income": totals["income"],
+            "actual_income": total_income,
             "actual_expense": totals["expense"] + allocated,
             "account_summary": account_summary
         }
@@ -300,11 +301,11 @@ def get_trend_data(n_months: int = 6) -> dict:
             labels.append(f"{calendar.month_abbr[m]} {y}")
             budget = budget_map.get((m, y))
 
-            totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
+            totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation", "cashback")}
             if budget and budget.id in sums:
                 totals.update(sums[budget.id])
 
-            inc = totals["income"]
+            inc = totals["income"] + totals["cashback"]
             exp = totals["expense"] + totals["saving"] + totals["investment"] + totals["donation"]
             income_vals.append(inc)
             expense_vals.append(exp)
@@ -476,3 +477,68 @@ def get_range_trend_data(start_date: date, end_date: date) -> dict:
             )
 
         return {"labels": labels, "income": income_vals, "expense": expense_vals}
+
+
+def get_range_category_tree_data(start_date: date, end_date: date) -> list[dict]:
+    """
+    Return category breakdown with itemized transactions for the given date range.
+    Structure:
+    [
+        {
+            "name": "Subscriptions",
+            "amount": 1499.0,
+            "pct": 85.2,
+            "count": 3,
+            "transactions": [
+                {"date_str": "05 Aug 2026", "payment_method": "Credit Card", "bank_name": "HDFC Bank", "notes": "Netflix", "amount": 499.0},
+                ...
+            ]
+        },
+        ...
+    ]
+    """
+    with db_session() as session:
+        txns = (
+            session.query(Transaction)
+            .options(joinedload(Transaction.category))
+            .filter(
+                Transaction.type == "expense",
+                Transaction.date >= start_date,
+                Transaction.date <= end_date
+            )
+            .order_by(Transaction.date.desc())
+            .all()
+        )
+
+        categories: dict[str, list[Transaction]] = {}
+        for t in txns:
+            cat_name = t.category.name if t.category else "Uncategorized"
+            if cat_name not in categories:
+                categories[cat_name] = []
+            categories[cat_name].append(t)
+
+        total_expense = sum(float(t.amount or 0) for t in txns) or 1.0
+
+        res = []
+        for cat_name, cat_txns in categories.items():
+            cat_total = sum(float(t.amount or 0) for t in cat_txns)
+            items = []
+            for t in cat_txns:
+                items.append({
+                    "id": t.id,
+                    "date_str": t.date.strftime("%d %b %Y") if t.date else "",
+                    "payment_method": t.payment_method or "Bank",
+                    "bank_name": t.bank_name or "",
+                    "notes": t.notes or "Expense",
+                    "amount": float(t.amount or 0),
+                })
+            res.append({
+                "name": cat_name,
+                "amount": cat_total,
+                "pct": round(cat_total / total_expense * 100, 1),
+                "count": len(cat_txns),
+                "transactions": items
+            })
+
+        res.sort(key=lambda x: x["amount"], reverse=True)
+        return res

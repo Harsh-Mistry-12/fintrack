@@ -17,6 +17,7 @@ import services.transaction_service as txn_svc
 from ui.styles.theme import (
     COLORS, TYPE_META, TRANSACTION_TYPES, PAYMENT_METHODS,
     SAVING_PAYMENT_MODES, INVESTMENT_PAYMENT_MODES, DONATION_PAYMENT_MODES,
+    CASHBACK_PAYMENT_MODES, CASHBACK_SOURCES,
     INVESTMENT_TYPES, SAVING_LABELS,
 )
 
@@ -228,6 +229,24 @@ class AddTransactionDialog(QDialog):
             self._form_layout.addWidget(cb_p)
             self._entries["payment"] = cb_p
 
+        elif txn_type == "cashback":
+            lbl_sub = QLabel("Cashback Source / Description")
+            lbl_sub.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
+            cb_sub = QComboBox()
+            cb_sub.addItems(CASHBACK_SOURCES)
+            cb_sub.setEditable(True)
+            self._form_layout.addWidget(lbl_sub)
+            self._form_layout.addWidget(cb_sub)
+            self._entries["sublabel"] = cb_sub
+
+            lbl_p = QLabel("Deposit To / Account")
+            lbl_p.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
+            cb_p = QComboBox()
+            cb_p.addItems(CASHBACK_PAYMENT_MODES)
+            self._form_layout.addWidget(lbl_p)
+            self._form_layout.addWidget(cb_p)
+            self._entries["payment"] = cb_p
+
         # Bank Account / Credit Card Selector for ALL forms
         lbl_b = QLabel("Bank / Credit Card Name")
         lbl_b.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
@@ -271,8 +290,8 @@ class AddTransactionDialog(QDialog):
             cat_id = self._entries["category"].currentData()
             payment = self._entries["payment"].currentText()
             is_rec = self._entries["recurring"].isChecked()
-        elif self._current_type in ("saving", "investment"):
-            sublabel = self._entries["sublabel"].currentText().strip() or None
+        elif self._current_type in ("saving", "investment", "cashback"):
+            sublabel = self._entries["sublabel"].currentText().strip() or None if hasattr(self._entries["sublabel"], "currentText") else self._entries["sublabel"].text().strip() or None
             payment = self._entries["payment"].currentText()
         elif self._current_type == "donation":
             sublabel = self._entries["sublabel"].text().strip() or None

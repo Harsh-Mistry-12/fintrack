@@ -21,6 +21,7 @@ from ui.dialogs.add_transaction_dialog import AddTransactionDialog
 from ui.styles.theme import (
     COLORS, TYPE_META, TRANSACTION_TYPES, PAYMENT_METHODS,
     SAVING_PAYMENT_MODES, INVESTMENT_PAYMENT_MODES, DONATION_PAYMENT_MODES,
+    CASHBACK_PAYMENT_MODES, CASHBACK_SOURCES,
     INVESTMENT_TYPES, SAVING_LABELS,
 )
 
@@ -362,6 +363,24 @@ class TransactionsView(QWidget):
             self._form_body_layout.addWidget(cb_p)
             self._entries["payment"] = cb_p
 
+        elif txn_type == "cashback":
+            lbl_sub = QLabel("Cashback Source / Description")
+            lbl_sub.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; border: none;")
+            cb_sub = QComboBox()
+            cb_sub.addItems(CASHBACK_SOURCES)
+            cb_sub.setEditable(True)
+            self._form_body_layout.addWidget(lbl_sub)
+            self._form_body_layout.addWidget(cb_sub)
+            self._entries["sublabel"] = cb_sub
+
+            lbl_p = QLabel("Deposit To / Account")
+            lbl_p.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; border: none;")
+            cb_p = QComboBox()
+            cb_p.addItems(CASHBACK_PAYMENT_MODES)
+            self._form_body_layout.addWidget(lbl_p)
+            self._form_body_layout.addWidget(cb_p)
+            self._entries["payment"] = cb_p
+
         # Bank Account / Credit Card Selector for ALL forms
         lbl_b = QLabel("Bank / Credit Card Name")
         lbl_b.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; border: none;")
@@ -410,6 +429,8 @@ class TransactionsView(QWidget):
             self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Investment Type", "Account", "Expected", "Actual", "Difference"])
         elif self._active_type == "donation":
             self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Recipient / Cause", "Account", "Expected", "Actual", "Difference"])
+        elif self._active_type == "cashback":
+            self._table.setHorizontalHeaderLabels(["", "Date", "Note", "Cashback Source", "Account", "Expected", "Actual", "Difference"])
 
         txns = txn_svc.get_transactions(budget_id=self._budget["id"], txn_type=self._active_type)
         self._current_txns = txns
@@ -453,7 +474,7 @@ class TransactionsView(QWidget):
 
             expected = t.get("expected_amount", 0.0)
             actual = t["amount"]
-            if t["type"] == "income":
+            if t["type"] in ("income", "cashback"):
                 diff = actual - expected
             else:
                 diff = expected - actual
@@ -521,9 +542,12 @@ class TransactionsView(QWidget):
         elif self._active_type == "expense" and txn.get("category_id"):
             idx = e["category"].findData(txn["category_id"])
             if idx >= 0: e["category"].setCurrentIndex(idx)
-        elif self._active_type in ("saving", "investment", "donation") and txn.get("sub_label"):
+        elif self._active_type in ("saving", "investment", "donation", "cashback") and txn.get("sub_label"):
             if "sublabel" in e:
-                e["sublabel"].setCurrentText(txn["sub_label"]) if hasattr(e["sublabel"], "setCurrentText") else e["sublabel"].setText(txn["sub_label"])
+                if hasattr(e["sublabel"], "setCurrentText"):
+                    e["sublabel"].setCurrentText(txn["sub_label"])
+                else:
+                    e["sublabel"].setText(txn["sub_label"])
 
         # Populate Payment Method for per-record edit
         if "payment" in e and txn.get("payment_method"):
@@ -600,8 +624,8 @@ class TransactionsView(QWidget):
             cat_id = self._entries["category"].currentData()
             payment = self._entries["payment"].currentText()
             is_rec = self._entries.get("recurring") and self._entries["recurring"].isChecked()
-        elif self._active_type in ("saving", "investment"):
-            sublabel = self._entries["sublabel"].currentText().strip() or None
+        elif self._active_type in ("saving", "investment", "cashback"):
+            sublabel = self._entries["sublabel"].currentText().strip() or None if hasattr(self._entries["sublabel"], "currentText") else self._entries["sublabel"].text().strip() or None
             payment = self._entries["payment"].currentText()
         elif self._active_type == "donation":
             sublabel = self._entries["sublabel"].text().strip() or None
