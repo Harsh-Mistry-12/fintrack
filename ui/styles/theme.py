@@ -32,12 +32,12 @@ COLORS: dict[str, str] = {
 }
 
 TYPE_META: dict[str, dict] = {
-    "income":     {"label": "Income",     "color": COLORS["COLOR_INCOME"],     "icon": "💰"},
-    "expense":    {"label": "Expense",    "color": COLORS["COLOR_EXPENSE"],    "icon": "💸"},
-    "saving":     {"label": "Saving",     "color": COLORS["COLOR_SAVING"],     "icon": "🏦"},
-    "investment": {"label": "Investment", "color": COLORS["COLOR_INVESTMENT"], "icon": "📈"},
-    "donation":   {"label": "Donation",   "color": COLORS["COLOR_DONATION"],   "icon": "❤️"},
-    "cashback":   {"label": "Cashback",   "color": COLORS["COLOR_CASHBACK"],   "icon": "🎁"},
+    "income":     {"label": "Income",     "color": COLORS["COLOR_INCOME"],     "text_color": "#000000", "icon": ""},
+    "expense":    {"label": "Expense",    "color": COLORS["COLOR_EXPENSE"],    "text_color": "#FFFFFF", "icon": ""},
+    "saving":     {"label": "Saving",     "color": COLORS["COLOR_SAVING"],     "text_color": "#000000", "icon": ""},
+    "investment": {"label": "Investment", "color": COLORS["COLOR_INVESTMENT"], "text_color": "#FFFFFF", "icon": ""},
+    "donation":   {"label": "Donation",   "color": COLORS["COLOR_DONATION"],   "text_color": "#FFFFFF", "icon": ""},
+    "cashback":   {"label": "Cashback",   "color": COLORS["COLOR_CASHBACK"],   "text_color": "#000000", "icon": ""},
 }
 
 TRANSACTION_TYPES = ["income", "expense", "saving", "investment", "donation", "cashback"]

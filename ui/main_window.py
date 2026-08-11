@@ -5,7 +5,7 @@ MainWindow — PySide6 modern application window shell.
 from __future__ import annotations
 
 from datetime import date
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QStackedWidget,
@@ -21,7 +21,9 @@ from ui.views.reports_view import ReportsView
 from ui.views.categories_view import CategoriesView
 from ui.views.history_view import HistoryView
 from ui.views.settings_view import SettingsView
+from ui.views.bills_view import BillsView
 from ui.styles.theme import COLORS, GLOBAL_QSS
+from ui.widgets.icons import get_icon
 
 
 class MainWindow(QMainWindow):
@@ -41,7 +43,7 @@ class MainWindow(QMainWindow):
         self._cur_month = today.month
         self._cur_year = today.year
         self._current_view_name = "dashboard"
-        self._dirty_views = {"dashboard", "transactions", "investments", "reports", "categories", "history"}
+        self._dirty_views = {"dashboard", "transactions", "bills", "investments", "reports", "categories", "history"}
 
         self._build_ui(currency)
         self._show_view("dashboard")
@@ -63,23 +65,34 @@ class MainWindow(QMainWindow):
         sb_layout.setContentsMargins(12, 20, 12, 20)
         sb_layout.setSpacing(4)
 
-        logo = QLabel("💳 FinTrack")
+        logo_layout = QHBoxLayout()
+        logo_layout.setContentsMargins(8, 0, 8, 20)
+        logo_layout.setSpacing(8)
+        logo_icon_lbl = QLabel()
+        logo_icon_lbl.setPixmap(get_icon("wallet", COLORS["ACCENT"], 22).pixmap(22, 22))
+        logo = QLabel("FinTrack")
         logo.setFont(QFont("Segoe UI", 14, QFont.Bold))
-        logo.setStyleSheet(f"color: {COLORS['ACCENT']}; padding-left: 8px; margin-bottom: 20px;")
-        sb_layout.addWidget(logo)
+        logo.setStyleSheet(f"color: {COLORS['TEXT_PRIMARY']}; border: none;")
+        logo_layout.addWidget(logo_icon_lbl)
+        logo_layout.addWidget(logo)
+        logo_layout.addStretch()
+        sb_layout.addLayout(logo_layout)
 
         nav_items = [
-            ("dashboard",    "🏠  Dashboard"),
-            ("transactions", "📅  Transactions"),
-            ("investments",  "📈  Investments"),
-            ("reports",      "📊  Reports"),
-            ("categories",   "🏷  Categories"),
-            ("history",      "📜  History"),
+            ("dashboard",    "Dashboard"),
+            ("transactions", "Transactions"),
+            ("bills",        "Bill Tracker"),
+            ("investments",  "Investments"),
+            ("reports",      "Reports"),
+            ("categories",   "Categories"),
+            ("history",      "History"),
         ]
 
         self._nav_btns = {}
         for key, label in nav_items:
-            btn = QPushButton(label)
+            btn = QPushButton(f"  {label}")
+            btn.setIcon(get_icon(key, COLORS["TEXT_SECONDARY"], 18))
+            btn.setIconSize(QSize(18, 18))
             btn.setFixedHeight(42)
             btn.setFont(QFont("Segoe UI", 10, QFont.Bold))
             btn.setCursor(Qt.PointingHandCursor)
@@ -89,7 +102,9 @@ class MainWindow(QMainWindow):
 
         sb_layout.addStretch()
 
-        settings_btn = QPushButton("⚙  Settings")
+        settings_btn = QPushButton("  Settings")
+        settings_btn.setIcon(get_icon("settings", COLORS["TEXT_SECONDARY"], 18))
+        settings_btn.setIconSize(QSize(18, 18))
         settings_btn.setFixedHeight(42)
         settings_btn.setFont(QFont("Segoe UI", 10, QFont.Bold))
         settings_btn.setCursor(Qt.PointingHandCursor)
@@ -106,6 +121,7 @@ class MainWindow(QMainWindow):
         self.views = {
             "dashboard":    DashboardView(currency=currency),
             "transactions": TransactionsView(currency=currency),
+            "bills":        BillsView(currency=currency),
             "investments":  InvestmentsView(currency=currency),
             "reports":      ReportsView(currency=currency),
             "categories":   CategoriesView(),
@@ -120,7 +136,10 @@ class MainWindow(QMainWindow):
         self.views["reports"].navigate_transactions.connect(self.navigate_to_transactions)
         self.views["transactions"].month_changed.connect(self._on_month_changed)
         self.views["transactions"].data_updated.connect(self._refresh_all_views)
+        self.views["bills"].month_changed.connect(self._on_month_changed)
+        self.views["bills"].data_updated.connect(self._refresh_all_views)
         self.views["categories"].category_changed.connect(self._on_categories_changed)
+        self.views["settings"].data_refreshed.connect(self._refresh_all_views)
 
         for view in self.views.values():
             self._stack.addWidget(view)
@@ -140,10 +159,12 @@ class MainWindow(QMainWindow):
         self._current_view_name = name
         for k, btn in self._nav_btns.items():
             if k == name:
+                btn.setIcon(get_icon(k, COLORS["ACCENT"], 18))
                 btn.setStyleSheet(
                     f"background-color: {COLORS['BG_HOVER']}; color: {COLORS['ACCENT']}; border: none; border-radius: 8px; text-align: left; padding-left: 12px;"
                 )
             else:
+                btn.setIcon(get_icon(k, COLORS["TEXT_SECONDARY"], 18))
                 btn.setStyleSheet(
                     f"background-color: transparent; color: {COLORS['TEXT_SECONDARY']}; border: none; border-radius: 8px; text-align: left; padding-left: 12px;"
                 )
@@ -152,20 +173,20 @@ class MainWindow(QMainWindow):
         self._stack.setCurrentWidget(view)
         if name in self._dirty_views:
             if hasattr(view, "load_data"):
-                if name in ("dashboard", "transactions"):
+                if name in ("dashboard", "transactions", "bills"):
                     view.load_data(self._cur_month, self._cur_year)
                 else:
                     view.load_data()
             self._dirty_views.discard(name)
 
     def _mark_all_dirty(self):
-        self._dirty_views = {"dashboard", "transactions", "investments", "reports", "categories", "history"}
+        self._dirty_views = {"dashboard", "transactions", "bills", "investments", "reports", "categories", "history"}
 
     def _load_active_view(self):
         name = self._current_view_name
         view = self.views[name]
         if hasattr(view, "load_data"):
-            if name in ("dashboard", "transactions"):
+            if name in ("dashboard", "transactions", "bills"):
                 view.load_data(self._cur_month, self._cur_year)
             else:
                 view.load_data()

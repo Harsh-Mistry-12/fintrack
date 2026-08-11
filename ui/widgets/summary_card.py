@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame
 from ui.styles.theme import COLORS
+from ui.widgets.icons import get_icon
 
 
 class SummaryCard(QFrame):
@@ -52,8 +53,12 @@ class SummaryCard(QFrame):
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(6)
 
-        ico = QLabel(icon)
-        ico.setStyleSheet("border: none; font-size: 13px;")
+        ico = QLabel()
+        ico.setStyleSheet("border: none; background: transparent;")
+        if icon in ("dashboard", "transactions", "bills", "investments", "reports", "categories", "history", "settings", "wallet", "check", "clock", "alert", "refresh", "add"):
+            ico.setPixmap(get_icon(icon, accent_color, 16).pixmap(16, 16))
+        else:
+            ico.setText("")
         header.addWidget(ico)
 
         t_lbl = QLabel(title)

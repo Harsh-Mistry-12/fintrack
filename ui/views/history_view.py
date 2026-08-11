@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QComboBox, QPushButton,
-    QTableWidget, QTableWidgetItem, QHeaderView, QFileDialog, QMessageBox
+    QTableWidget, QTableWidgetItem, QHeaderView, QFileDialog, QMessageBox, QFrame
 )
 
 import services.transaction_service as txn_svc
@@ -106,6 +106,30 @@ class HistoryView(QWidget):
 
         root.addWidget(self._table)
 
+        # Summary footer bar
+        sum_frame = QFrame()
+        sum_frame.setFixedHeight(38)
+        sum_frame.setStyleSheet(
+            f"QFrame {{ background-color: {COLORS['BG_INPUT']}; border: 1px solid {COLORS['BORDER']}; border-radius: 8px; }}"
+        )
+        sf_layout = QHBoxLayout(sum_frame)
+        sf_layout.setContentsMargins(12, 4, 12, 4)
+        sf_layout.setSpacing(16)
+
+        self._lbl_total_items = QLabel("Total Items: 0")
+        self._lbl_total_items.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        self._lbl_total_items.setStyleSheet(f"border: none; color: {COLORS['TEXT_SECONDARY']};")
+        sf_layout.addWidget(self._lbl_total_items)
+
+        sf_layout.addStretch()
+
+        self._lbl_total_sum = QLabel("Total Amount: ₹0.00")
+        self._lbl_total_sum.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        self._lbl_total_sum.setStyleSheet(f"border: none; color: {COLORS['ACCENT']};")
+        sf_layout.addWidget(self._lbl_total_sum)
+
+        root.addWidget(sum_frame)
+
     def load_data(self, *args):
         self._all_transactions = txn_svc.get_transactions()
         self._apply_filters()
@@ -128,7 +152,9 @@ class HistoryView(QWidget):
 
     def _populate_table(self, transactions: list[dict]):
         self._table.setRowCount(0)
+        total_sum = 0.0
         for t in transactions:
+            total_sum += float(t.get("amount") or 0.0)
             row = self._table.rowCount()
             self._table.insertRow(row)
 
@@ -151,6 +177,8 @@ class HistoryView(QWidget):
             self._table.setItem(row, 4, i4)
 
         self._count_lbl.setText(f"{len(transactions)} transaction(s)")
+        self._lbl_total_items.setText(f"Total Items: {len(transactions)}")
+        self._lbl_total_sum.setText(f"Total Amount: {self._currency}{total_sum:,.2f}")
 
     def _reset_filters(self):
         self._search.clear()

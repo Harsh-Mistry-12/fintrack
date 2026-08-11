@@ -4,7 +4,7 @@ CategoriesView — PySide6 3-column card grid layout for categories & recurring 
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 import services.category_service as cat_svc
 from ui.styles.theme import COLORS, TYPE_META, PAYMENT_METHODS
+from ui.widgets.icons import get_icon
 
 
 class _CategoryItemCard(QFrame):
@@ -29,13 +30,10 @@ class _CategoryItemCard(QFrame):
         )
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(6)
+        layout.setSpacing(4)
 
         header = QHBoxLayout()
-        icon_str = "💸" if kind == "category" else "💰"
-        ico = QLabel(icon_str)
-        ico.setStyleSheet("border: none; font-size: 15px;")
-        header.addWidget(ico)
+        header.setSpacing(6)
 
         t_lbl = QLabel(name)
         t_lbl.setFont(QFont("Segoe UI", 11, QFont.Bold))
@@ -43,14 +41,18 @@ class _CategoryItemCard(QFrame):
         header.addWidget(t_lbl)
         header.addStretch()
 
-        e_btn = QPushButton("✏")
+        e_btn = QPushButton()
+        e_btn.setIcon(get_icon("edit", COLORS["TEXT_SECONDARY"], 14))
+        e_btn.setIconSize(QSize(14, 14))
         e_btn.setFixedSize(26, 26)
-        e_btn.setStyleSheet(f"background-color: {COLORS['BG_HOVER']}; color: {COLORS['ACCENT']}; border: none; border-radius: 4px;")
+        e_btn.setStyleSheet(f"background-color: {COLORS['BG_HOVER']}; border: none; border-radius: 4px;")
         e_btn.clicked.connect(lambda: self._on_edit(self._cat_id, self._name, self._kind) if self._on_edit else None)
 
-        d_btn = QPushButton("🗑")
+        d_btn = QPushButton()
+        d_btn.setIcon(get_icon("trash", COLORS["COLOR_EXPENSE"], 14))
+        d_btn.setIconSize(QSize(14, 14))
         d_btn.setFixedSize(26, 26)
-        d_btn.setStyleSheet(f"background-color: {COLORS['BG_HOVER']}; color: {COLORS['COLOR_EXPENSE']}; border: none; border-radius: 4px;")
+        d_btn.setStyleSheet(f"background-color: {COLORS['BG_HOVER']}; border: none; border-radius: 4px;")
         d_btn.clicked.connect(lambda: self._on_delete(self._cat_id, self._name, self._kind) if self._on_delete else None)
 
         header.addWidget(e_btn)
@@ -72,7 +74,7 @@ class _TemplatePanel(QFrame):
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(8)
 
-        lbl = QLabel("🔁 Recurring Templates")
+        lbl = QLabel("Recurring Templates")
         lbl.setFont(QFont("Segoe UI", 14, QFont.Bold))
         lbl.setStyleSheet(f"border: none; color: {COLORS['TEXT_PRIMARY']};")
         layout.addWidget(lbl)

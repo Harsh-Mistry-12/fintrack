@@ -59,7 +59,7 @@ def add_transaction(
     budget_id:      int,
     txn_type:       str,
     amount:         float,
-    txn_date:       date,
+    txn_date:       date | str,
     category_id:    Optional[int] = None,
     source_id:      Optional[int] = None,
     sub_label:      Optional[str] = None,
@@ -70,6 +70,12 @@ def add_transaction(
     expected_amount: float = 0,
 ) -> dict:
     """Insert a new transaction and return its dict representation."""
+    if isinstance(txn_date, str):
+        try:
+            txn_date = datetime.strptime(txn_date, "%Y-%m-%d").date()
+        except ValueError:
+            txn_date = date.today()
+
     with db_session() as session:
         txn = Transaction(
             budget_id      = budget_id,
@@ -146,6 +152,16 @@ def delete_transaction(transaction_id: int) -> None:
         txn = session.get(Transaction, transaction_id)
         if txn:
             session.delete(txn)
+
+
+def bulk_delete_transactions(transaction_ids: list[int]) -> int:
+    """Permanently remove multiple transactions in a single query."""
+    if not transaction_ids:
+        return 0
+    with db_session() as session:
+        count = session.query(Transaction).filter(Transaction.id.in_(transaction_ids)).delete(synchronize_session=False)
+        session.commit()
+        return count
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -378,6 +394,17 @@ def get_range_summary(start_date: date, end_date: date) -> dict:
         totals = {t: 0.0 for t in ("income", "expense", "saving", "investment", "donation")}
         for txn_type, total in rows:
             totals[txn_type] = float(total or 0)
+
+        # Fallback check for investment portfolio assets if no direct investment transaction found
+        if totals["investment"] == 0.0:
+            try:
+                import services.investment_service as inv_svc
+                inv_sum = inv_svc.get_investment_summary()
+                if inv_sum.get("total_invested", 0) > 0:
+                    totals["investment"] = float(inv_sum["total_invested"])
+            except Exception:
+                pass
+
         allocated = totals["saving"] + totals["investment"] + totals["donation"]
         net       = totals["income"] - totals["expense"] - allocated
         return {**totals, "allocated": allocated, "net": net}

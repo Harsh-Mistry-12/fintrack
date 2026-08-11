@@ -6,6 +6,7 @@ expandable category tree view with 2-way cross-highlighting.
 
 from __future__ import annotations
 
+import calendar
 from datetime import date, timedelta
 from PySide6.QtCore import Qt, Signal, Property, QVariantAnimation, QEasingCurve, QModelIndex, QItemSelectionModel
 from PySide6.QtGui import QFont, QColor, QStandardItemModel, QStandardItem
@@ -104,8 +105,10 @@ class ReportsView(QWidget):
     def __init__(self, currency: str = "₹", parent=None):
         super().__init__(parent)
         self._currency = currency
-        self._start_date = date.today() - timedelta(days=30)
-        self._end_date = date.today()
+        today = date.today()
+        self._start_date = today - timedelta(days=30)
+        last_day = calendar.monthrange(today.year, today.month)[1]
+        self._end_date = date(today.year, today.month, last_day)
         self._active_preset = "1M"
         self.setObjectName("ReportsView")
 
@@ -271,7 +274,9 @@ class ReportsView(QWidget):
         days = days_map.get(preset, 30)
 
         self._start_date = today - timedelta(days=days)
-        self._end_date = today
+        # End date covers through the end of current month to capture all month records
+        last_day = calendar.monthrange(today.year, today.month)[1]
+        self._end_date = date(today.year, today.month, last_day)
 
         # Update button styling
         for p, btn in self._preset_btns.items():

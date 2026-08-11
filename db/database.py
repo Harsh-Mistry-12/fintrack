@@ -47,7 +47,7 @@ def _config_path() -> str:
 
 
 def load_config() -> configparser.ConfigParser:
-    """Load and cache config.ini.  Safe to call multiple times."""
+    """Load and cache config.ini. Safe to call multiple times."""
     global _config
     if _config is None:
         _config = configparser.ConfigParser()
@@ -59,18 +59,35 @@ def load_config() -> configparser.ConfigParser:
                 "user": "root",
                 "password": "",
                 "database": "budget_tracker",
+                "ssl_ca": "",
             }
             _config["app"] = {
                 "currency_symbol": "₹",
                 "carry_forward_default": "true",
                 "backup_on_close": "true",
+                "active_db_profile": "Default",
             }
             _config["paths"] = {
                 "backup_dir": "data/backups",
             }
+            _config["database_profile:Default"] = dict(_config["database"])
             save_config(_config)
         else:
             _config.read(path, encoding="utf-8")
+            # Ensure profiles section exists
+            profiles = get_db_profiles()
+            if not profiles:
+                active_name = _config.get("app", "active_db_profile", fallback="Default")
+                default_dict = dict(_config["database"]) if _config.has_section("database") else {
+                    "host": "127.0.0.1",
+                    "port": "3306",
+                    "user": "root",
+                    "password": "",
+                    "database": "budget_tracker",
+                    "ssl_ca": "",
+                }
+                _config[f"database_profile:{active_name}"] = default_dict
+                save_config(_config)
     return _config
 
 
@@ -80,6 +97,83 @@ def save_config(cfg: configparser.ConfigParser) -> None:
     _config = cfg
     with open(_config_path(), "w", encoding="utf-8") as f:
         cfg.write(f)
+
+
+def get_db_profiles() -> dict[str, dict[str, str]]:
+    """Return all database profiles stored in config.ini."""
+    cfg = load_config()
+    profiles = {}
+    prefix = "database_profile:"
+    for section in cfg.sections():
+        if section.startswith(prefix):
+            prof_name = section[len(prefix):]
+            profiles[prof_name] = dict(cfg[section])
+    return profiles
+
+
+def get_active_profile_name() -> str:
+    """Return name of the currently active DB profile."""
+    cfg = load_config()
+    return cfg.get("app", "active_db_profile", fallback="Default")
+
+
+def save_db_profile(profile_name: str, config_dict: dict[str, str], set_active: bool = False) -> None:
+    """Save or update a database profile in config.ini."""
+    cfg = load_config()
+    sec_name = f"database_profile:{profile_name}"
+    if not cfg.has_section(sec_name):
+        cfg.add_section(sec_name)
+    
+    for k, v in config_dict.items():
+        cfg.set(sec_name, k, str(v))
+
+    active_name = get_active_profile_name()
+    if set_active or active_name == profile_name:
+        if not cfg.has_section("app"):
+            cfg.add_section("app")
+        cfg.set("app", "active_db_profile", profile_name)
+
+        if not cfg.has_section("database"):
+            cfg.add_section("database")
+        for k, v in config_dict.items():
+            cfg.set("database", k, str(v))
+
+    save_config(cfg)
+
+
+def delete_db_profile(profile_name: str) -> bool:
+    """Delete a non-active database profile."""
+    cfg = load_config()
+    active_name = get_active_profile_name()
+    if profile_name == active_name:
+        return False
+    sec_name = f"database_profile:{profile_name}"
+    if cfg.has_section(sec_name):
+        cfg.remove_section(sec_name)
+        save_config(cfg)
+        return True
+    return False
+
+
+def set_active_db_profile(profile_name: str) -> bool:
+    """Switch active profile to specified profile_name."""
+    cfg = load_config()
+    sec_name = f"database_profile:{profile_name}"
+    if not cfg.has_section(sec_name):
+        return False
+    
+    prof_dict = dict(cfg[sec_name])
+    if not cfg.has_section("app"):
+        cfg.add_section("app")
+    cfg.set("app", "active_db_profile", profile_name)
+
+    if not cfg.has_section("database"):
+        cfg.add_section("database")
+    for k, v in prof_dict.items():
+        cfg.set("database", k, str(v))
+
+    save_config(cfg)
+    return True
 
 
 def test_connection(host: str, port: str, user: str, password: str, database: str, ssl_ca: str = "") -> tuple[bool, str]:
@@ -146,7 +240,7 @@ def _ensure_database_exists(
 # Public engine initialisation
 # ─────────────────────────────────────────────────────────────────────────────
 
-def init_engine():
+def init_engine(reconnect: bool = False):
     """
     Initialise the global SQLAlchemy engine and session factory.
 
@@ -160,7 +254,20 @@ def init_engine():
     MySQL server is unreachable — the caller should catch this and
     show a friendly error dialog instead of crashing.
     """
-    global _engine, _SessionLocal
+    global _engine, _SessionLocal, _config
+
+    if _engine is not None and not reconnect:
+        return _engine
+
+    if reconnect:
+        _config = None  # force reloading config file
+        if _engine is not None:
+            try:
+                _engine.dispose()
+            except Exception:
+                pass
+            _engine = None
+        _SessionLocal = None
 
     cfg      = load_config()["database"]
     host     = cfg.get("host",     "127.0.0.1")
@@ -170,10 +277,10 @@ def init_engine():
     database = cfg.get("database", "budget_tracker")
     ssl_ca   = cfg.get("ssl_ca",   "")
 
-    # Step 1 – make sure the schema exists
+    # Make sure target database exists (runs on engine bootstrap / reconnect)
     _ensure_database_exists(user, password, host, port, database, ssl_ca=ssl_ca)
 
-    # Step 2 – connect with the target database
+    # Build optimized connection-pooled engine
     db_url = URL.create(
         drivername="mysql+pymysql",
         username=user,
@@ -188,9 +295,11 @@ def init_engine():
         connect_args["ssl"] = {"ca": ssl_ca}
     _engine = create_engine(
         db_url,
+        pool_size=10,
+        max_overflow=20,
         pool_pre_ping=True,
         pool_recycle=300,
-        pool_timeout=5,
+        pool_timeout=10,
         echo=False,
         connect_args=connect_args
     )
@@ -200,6 +309,7 @@ def init_engine():
         bind=_engine,
         expire_on_commit=False,  # keep ORM attrs accessible after commit/close
     )
+
     return _engine
 
 

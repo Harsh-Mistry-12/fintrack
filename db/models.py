@@ -206,3 +206,33 @@ class InvestmentPortfolio(Base):
     notes           = Column(Text,           nullable=True)
     created_at      = Column(DateTime,       nullable=False, default=datetime.utcnow)
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Bill Tracker Model
+# ─────────────────────────────────────────────────────────────────────────────
+
+class Bill(Base):
+    """
+    Monthly recurring or one-off bill item (Rent, Electricity, Credit Card, Broadband, Insurance, etc.)
+    with paid status tracking.
+    """
+
+    __tablename__ = "bills"
+
+    id             = Column(Integer,        primary_key=True, autoincrement=True)
+    budget_id      = Column(Integer,        ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False)
+    title          = Column(String(150),    nullable=False)
+    category_id    = Column(Integer,        ForeignKey("expense_categories.id"), nullable=True)
+    amount         = Column(Numeric(12, 2), nullable=False, default=0)
+    due_date       = Column(Date,           nullable=False)
+    is_paid        = Column(Boolean,        nullable=False, default=False)
+    paid_date      = Column(Date,           nullable=True)
+    payment_method = Column(String(50),     nullable=True)
+    bank_name      = Column(String(100),    nullable=True)
+    notes          = Column(Text,           nullable=True)
+    created_at     = Column(DateTime,       nullable=False, default=datetime.utcnow)
+
+    budget   = relationship("Budget",          foreign_keys=[budget_id])
+    category = relationship("ExpenseCategory", foreign_keys=[category_id], lazy="joined")
+
+

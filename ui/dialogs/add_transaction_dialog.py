@@ -52,8 +52,9 @@ class AddTransactionDialog(QDialog):
         self._type_btns = {}
         for t in TRANSACTION_TYPES:
             meta = TYPE_META[t]
-            btn = QPushButton(f"{meta['icon']} {meta['label']}")
+            btn = QPushButton(meta["label"])
             btn.setFixedHeight(32)
+            btn.setCursor(Qt.PointingHandCursor)
             btn.clicked.connect(lambda _, typ=t: self._switch_type(typ))
             self._type_btns[t] = btn
             type_row.addWidget(btn)
@@ -91,18 +92,19 @@ class AddTransactionDialog(QDialog):
         color = meta["color"]
 
         for t, btn in self._type_btns.items():
+            t_meta = TYPE_META[t]
             if t == txn_type:
                 btn.setStyleSheet(
-                    f"QPushButton {{ background-color: {color}; color: #000000; font-weight: bold; font-size: 11px; border-radius: 6px; padding: 0px 12px; border: none; }}"
+                    f"QPushButton {{ background-color: {t_meta['color']}; color: {t_meta['text_color']}; font-weight: bold; font-size: 11px; border-radius: 6px; padding: 0px 12px; border: none; }}"
                 )
             else:
                 btn.setStyleSheet(
-                    f"QPushButton {{ background-color: {COLORS['BG_INPUT']}; color: {COLORS['TEXT_PRIMARY']}; font-size: 11px; border-radius: 6px; padding: 0px 12px; border: 1px solid {COLORS['BORDER']}; }}"
-                    f"QPushButton:hover {{ background-color: {COLORS['BG_HOVER']}; }}"
+                    f"QPushButton {{ background-color: {COLORS['BG_INPUT']}; color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; border-radius: 6px; padding: 0px 12px; border: 1px solid {COLORS['BORDER']}; }}"
+                    f"QPushButton:hover {{ background-color: {COLORS['BG_HOVER']}; color: {COLORS['TEXT_PRIMARY']}; }}"
                 )
 
         self._save_btn.setStyleSheet(
-            f"background-color: {color}; color: #000000; border-radius: 6px;"
+            f"background-color: {color}; color: {meta['text_color']}; font-weight: bold; border-radius: 6px;"
         )
 
         # Clear layout

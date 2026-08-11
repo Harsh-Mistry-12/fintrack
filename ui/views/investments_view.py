@@ -5,7 +5,7 @@ Tracks Mutual Funds (SIP / Lump Sum), Physical Assets (Gold, Silver, Real Estate
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QFont, QColor
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from ui.styles.theme import COLORS
 from ui.widgets.summary_card import SummaryCard
 from ui.dialogs.add_investment_dialog import AddInvestmentDialog
+from ui.widgets.icons import get_icon
 import services.investment_service as inv_svc
 
 
@@ -52,7 +53,7 @@ class InvestmentsView(QWidget):
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
 
-        title = QLabel("Investment Portfolio")
+        title = QLabel("Investment Portfolio & Asset Manager")
         title.setFont(QFont("Segoe UI", 22, QFont.Bold))
         title.setStyleSheet(f"color: {COLORS['TEXT_PRIMARY']};")
         title_col.addWidget(title)
@@ -65,7 +66,8 @@ class InvestmentsView(QWidget):
         header_row.addLayout(title_col)
         header_row.addStretch()
 
-        btn_add = QPushButton("➕ Add Investment Asset")
+        btn_add = QPushButton(" Add Investment Asset")
+        btn_add.setIcon(get_icon("add", "#000000", 16))
         btn_add.setFont(QFont("Segoe UI", 10, QFont.Bold))
         btn_add.setCursor(Qt.PointingHandCursor)
         btn_add.setStyleSheet(
@@ -81,11 +83,11 @@ class InvestmentsView(QWidget):
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(12)
 
-        self._c_total_val  = SummaryCard("Total Portfolio Value", "💎", COLORS["ACCENT"], currency=self._currency)
-        self._c_mf         = SummaryCard("Mutual Funds & SIPs", "📈", COLORS["COLOR_INCOME"], currency=self._currency)
-        self._c_physical   = SummaryCard("Physical Gold / Assets", "🪙", "#F59E0B", currency=self._currency)
-        self._c_stocks_fd  = SummaryCard("Stocks & Fixed Returns", "🏦", "#8B5CF6", currency=self._currency)
-        self._c_monthly_sip = SummaryCard("Active Monthly SIP", "⚡", COLORS["COLOR_SAVING"], currency=self._currency)
+        self._c_total_val  = SummaryCard("Total Portfolio Value", "investments", COLORS["ACCENT"], currency=self._currency)
+        self._c_mf         = SummaryCard("Mutual Funds & SIPs", "reports", COLORS["COLOR_INCOME"], currency=self._currency)
+        self._c_physical   = SummaryCard("Physical Gold / Assets", "wallet", "#F59E0B", currency=self._currency)
+        self._c_stocks_fd  = SummaryCard("Stocks & Fixed Returns", "investments", "#8B5CF6", currency=self._currency)
+        self._c_monthly_sip = SummaryCard("Active Monthly SIP", "clock", COLORS["COLOR_SAVING"], currency=self._currency)
 
         kpi_row.addWidget(self._c_total_val)
         kpi_row.addWidget(self._c_mf)
@@ -109,10 +111,10 @@ class InvestmentsView(QWidget):
         t_layout.setSpacing(4)
 
         tabs = [
-            ("All", "🌐 All Portfolio"),
-            ("Mutual Funds & Stocks", "📈 Mutual Funds & Stocks"),
-            ("Physical Investments", "🪙 Physical Assets (Gold/Silver)"),
-            ("FDs & Fixed Returns", "🏦 FDs & Fixed Returns"),
+            ("All", "All Portfolio"),
+            ("Mutual Funds & Stocks", "Mutual Funds & Stocks"),
+            ("Physical Investments", "Physical Assets (Gold/Silver)"),
+            ("FDs & Fixed Returns", "FDs & Fixed Returns"),
         ]
         self._tab_btns = {}
         for key, label in tabs:
@@ -202,6 +204,40 @@ class InvestmentsView(QWidget):
 
         self._table.itemSelectionChanged.connect(self._on_table_row_selected)
         layout.addWidget(self._table)
+
+        # ── TOTAL SUMMARY FOOTER BAR ──────────────────────────────────────────
+        sum_frame = QFrame()
+        sum_frame.setFixedHeight(38)
+        sum_frame.setStyleSheet(
+            f"QFrame {{ background-color: {COLORS['BG_CARD']}; border: 1px solid {COLORS['BORDER']}; border-radius: 8px; }}"
+        )
+        sf_layout = QHBoxLayout(sum_frame)
+        sf_layout.setContentsMargins(12, 4, 12, 4)
+        sf_layout.setSpacing(16)
+
+        self._lbl_inv_count = QLabel("Total Assets: 0")
+        self._lbl_inv_count.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        self._lbl_inv_count.setStyleSheet(f"border: none; color: {COLORS['TEXT_SECONDARY']};")
+        sf_layout.addWidget(self._lbl_inv_count)
+
+        sf_layout.addStretch()
+
+        self._lbl_total_invested = QLabel("Total Invested: ₹0.00")
+        self._lbl_total_invested.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        self._lbl_total_invested.setStyleSheet(f"border: none; color: {COLORS['TEXT_PRIMARY']};")
+
+        self._lbl_total_current = QLabel("Total Current Value: ₹0.00")
+        self._lbl_total_current.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        self._lbl_total_current.setStyleSheet(f"border: none; color: {COLORS['ACCENT']};")
+
+        self._lbl_total_returns = QLabel("Total Returns: ₹0.00")
+        self._lbl_total_returns.setFont(QFont("Segoe UI", 10, QFont.Bold))
+
+        sf_layout.addWidget(self._lbl_total_invested)
+        sf_layout.addWidget(self._lbl_total_current)
+        sf_layout.addWidget(self._lbl_total_returns)
+
+        layout.addWidget(sum_frame)
 
         # ── 5. LINKED TRANSACTIONS HISTORY PANEL ─────────────────────────────
         txn_panel = QFrame()
@@ -325,7 +361,7 @@ class InvestmentsView(QWidget):
             icon = cat_icons.get(a["category"], "💼")
 
             # Column 0: Asset Name
-            item_name = QTableWidgetItem(f"{icon}  {a['name']}")
+            item_name = QTableWidgetItem(a["name"])
             item_name.setFont(QFont("Segoe UI", 10, QFont.Bold))
             self._table.setItem(row, 0, item_name)
 
@@ -379,14 +415,18 @@ class InvestmentsView(QWidget):
             actions_widget = QWidget()
             act_layout = QHBoxLayout(actions_widget)
             act_layout.setContentsMargins(4, 2, 4, 2)
-            act_layout.setSpacing(4)
+            act_layout.setSpacing(6)
 
-            btn_edit = QPushButton("✏️ Edit")
+            btn_edit = QPushButton(" Edit")
+            btn_edit.setIcon(get_icon("edit", COLORS["TEXT_SECONDARY"], 14))
+            btn_edit.setIconSize(QSize(14, 14))
             btn_edit.setCursor(Qt.PointingHandCursor)
-            btn_edit.setStyleSheet("border: none; background: transparent; font-size: 11px;")
+            btn_edit.setStyleSheet(f"border: none; background: transparent; font-size: 11px; color: {COLORS['TEXT_SECONDARY']};")
             btn_edit.clicked.connect(lambda _, aid=a["id"]: self._on_edit_investment(aid))
 
-            btn_del = QPushButton("🗑️ Delete")
+            btn_del = QPushButton(" Delete")
+            btn_del.setIcon(get_icon("trash", "#F43F5E", 14))
+            btn_del.setIconSize(QSize(14, 14))
             btn_del.setCursor(Qt.PointingHandCursor)
             btn_del.setStyleSheet("border: none; background: transparent; font-size: 11px; color: #F43F5E;")
             btn_del.clicked.connect(lambda _, aid=a["id"], aname=a["name"]: self._on_delete_investment(aid, aname))
@@ -394,6 +434,21 @@ class InvestmentsView(QWidget):
             act_layout.addWidget(btn_edit)
             act_layout.addWidget(btn_del)
             self._table.setCellWidget(row, 10, actions_widget)
+
+        # Update Summary Footer Bar
+        total_inv = sum(float(a.get("amount_invested") or 0.0) for a in assets)
+        total_cur = sum(float(a.get("current_value") or 0.0) for a in assets)
+        total_ret = total_cur - total_inv
+        total_pct = (total_ret / total_inv * 100.0) if total_inv > 0 else 0.0
+
+        self._lbl_inv_count.setText(f"Total Assets: {len(assets)}")
+        self._lbl_total_invested.setText(f"Total Invested: {self._currency}{total_inv:,.2f}")
+        self._lbl_total_current.setText(f"Total Current Value: {self._currency}{total_cur:,.2f}")
+
+        ret_sign = "+" if total_ret > 0 else ("-" if total_ret < 0 else "")
+        ret_color = COLORS["COLOR_INCOME"] if total_ret > 0 else (COLORS["COLOR_EXPENSE"] if total_ret < 0 else COLORS["TEXT_PRIMARY"])
+        self._lbl_total_returns.setText(f"Total Returns: {ret_sign}{self._currency}{abs(total_ret):,.2f} ({ret_sign}{abs(total_pct):.1f}%)")
+        self._lbl_total_returns.setStyleSheet(f"border: none; font-weight: bold; color: {ret_color};")
 
         # Select first row if available
         if assets:

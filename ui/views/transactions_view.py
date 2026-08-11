@@ -17,6 +17,7 @@ import services.budget_service as bgt_svc
 import services.transaction_service as txn_svc
 import services.category_service as cat_svc
 import services.export_service as exp_svc
+import services.bill_service as bill_svc
 from ui.dialogs.add_transaction_dialog import AddTransactionDialog
 from ui.styles.theme import (
     COLORS, TYPE_META, TRANSACTION_TYPES, PAYMENT_METHODS,
@@ -57,8 +58,9 @@ class TransactionsView(QWidget):
         self._type_btns = {}
         for t in TRANSACTION_TYPES:
             meta = TYPE_META[t]
-            btn = QPushButton(f"{meta['icon']} {meta['label']}")
+            btn = QPushButton(meta["label"])
             btn.setFixedHeight(32)
+            btn.setCursor(Qt.PointingHandCursor)
             btn.clicked.connect(lambda _, typ=t: self._switch_type(typ))
             self._type_btns[t] = btn
             tb_layout.addWidget(btn)
@@ -67,7 +69,7 @@ class TransactionsView(QWidget):
 
         # Center: Search & Category Filter
         self._search_ent = QLineEdit()
-        self._search_ent.setPlaceholderText("🔍 Search...")
+        self._search_ent.setPlaceholderText("Search...")
         self._search_ent.setFixedWidth(160)
         self._search_ent.textChanged.connect(self._load_table)
         tb_layout.addWidget(self._search_ent)
@@ -167,6 +169,41 @@ class TransactionsView(QWidget):
         self._table.cellClicked.connect(self._on_cell_clicked)
 
         tc_layout.addWidget(self._table)
+
+        # ── TOTAL SUMMARY FOOTER BAR ──────────────────────────────────────────
+        sum_frame = QFrame()
+        sum_frame.setFixedHeight(38)
+        sum_frame.setStyleSheet(
+            f"QFrame {{ background-color: {COLORS['BG_INPUT']}; border: 1px solid {COLORS['BORDER']}; border-radius: 8px; }}"
+        )
+        sf_layout = QHBoxLayout(sum_frame)
+        sf_layout.setContentsMargins(12, 4, 12, 4)
+        sf_layout.setSpacing(16)
+
+        self._lbl_total_count = QLabel("Total Items: 0")
+        self._lbl_total_count.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        self._lbl_total_count.setStyleSheet(f"border: none; color: {COLORS['TEXT_SECONDARY']};")
+        sf_layout.addWidget(self._lbl_total_count)
+
+        sf_layout.addStretch()
+
+        self._lbl_total_exp = QLabel("Total Expected: ₹0.00")
+        self._lbl_total_exp.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        self._lbl_total_exp.setStyleSheet(f"border: none; color: {COLORS['TEXT_PRIMARY']};")
+
+        self._lbl_total_act = QLabel("Total Actual: ₹0.00")
+        self._lbl_total_act.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        self._lbl_total_act.setStyleSheet(f"border: none; color: {COLORS['ACCENT']};")
+
+        self._lbl_total_diff = QLabel("Total Difference: ₹0.00")
+        self._lbl_total_diff.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        self._lbl_total_diff.setStyleSheet(f"border: none; color: {COLORS['TEXT_PRIMARY']};")
+
+        sf_layout.addWidget(self._lbl_total_exp)
+        sf_layout.addWidget(self._lbl_total_act)
+        sf_layout.addWidget(self._lbl_total_diff)
+
+        tc_layout.addWidget(sum_frame)
         body.addWidget(tbl_card, stretch=65)
 
         # Right 35%: Form
@@ -228,18 +265,19 @@ class TransactionsView(QWidget):
         color = meta["color"]
 
         for t, btn in self._type_btns.items():
+            t_meta = TYPE_META[t]
             if t == txn_type:
                 btn.setStyleSheet(
-                    f"QPushButton {{ background-color: {color}; color: #000000; font-weight: bold; font-size: 11px; border-radius: 6px; padding: 0px 14px; border: none; }}"
+                    f"QPushButton {{ background-color: {t_meta['color']}; color: {t_meta['text_color']}; font-weight: bold; font-size: 11px; border-radius: 6px; padding: 0px 16px; border: none; }}"
                 )
             else:
                 btn.setStyleSheet(
-                    f"QPushButton {{ background-color: {COLORS['BG_INPUT']}; color: {COLORS['TEXT_PRIMARY']}; font-size: 11px; border-radius: 6px; padding: 0px 14px; border: 1px solid {COLORS['BORDER']}; }}"
-                    f"QPushButton:hover {{ background-color: {COLORS['BG_HOVER']}; }}"
+                    f"QPushButton {{ background-color: {COLORS['BG_INPUT']}; color: {COLORS['TEXT_SECONDARY']}; font-size: 11px; border-radius: 6px; padding: 0px 16px; border: 1px solid {COLORS['BORDER']}; }}"
+                    f"QPushButton:hover {{ background-color: {COLORS['BG_HOVER']}; color: {COLORS['TEXT_PRIMARY']}; }}"
                 )
 
         self._form_title.setText(f"Add {meta['label']}")
-        self._save_btn.setStyleSheet(f"background-color: {color}; color: #000000; border-radius: 6px;")
+        self._save_btn.setStyleSheet(f"background-color: {color}; color: {meta['text_color']}; font-weight: bold; border-radius: 6px;")
 
         # Clear form
         while self._form_body_layout.count():
@@ -448,6 +486,11 @@ class TransactionsView(QWidget):
         search_term = self._search_ent.text().strip().lower()
         color = TYPE_META[self._active_type]["color"]
 
+        total_count = 0
+        total_exp = 0.0
+        total_act = 0.0
+        total_diff = 0.0
+
         for t in txns:
             if cat_filter_val != "All Categories" and t.get("category_name") != cat_filter_val:
                 continue
@@ -456,6 +499,7 @@ class TransactionsView(QWidget):
                 if search_term not in haystack:
                     continue
 
+            total_count += 1
             row = self._table.rowCount()
             self._table.insertRow(row)
 
@@ -472,12 +516,16 @@ class TransactionsView(QWidget):
             if t["bank_name"]:
                 pay_str += f" ({t['bank_name']})"
 
-            expected = t.get("expected_amount", 0.0)
-            actual = t["amount"]
+            expected = float(t.get("expected_amount") or 0.0)
+            actual = float(t["amount"])
             if t["type"] in ("income", "cashback"):
                 diff = actual - expected
             else:
                 diff = expected - actual
+
+            total_exp += expected
+            total_act += actual
+            total_diff += diff
 
             diff_color = COLORS["TEXT_PRIMARY"]
             sign = ""
@@ -512,6 +560,15 @@ class TransactionsView(QWidget):
             for col_idx, item in enumerate(items, start=1):
                 item.setData(Qt.UserRole, t["id"])
                 self._table.setItem(row, col_idx, item)
+
+        self._lbl_total_count.setText(f"Total Items: {total_count}")
+        self._lbl_total_exp.setText(f"Total Expected: {self._currency}{total_exp:,.2f}")
+        self._lbl_total_act.setText(f"Total Actual: {self._currency}{total_act:,.2f}")
+
+        diff_sign = "+" if total_diff > 0 else ("-" if total_diff < 0 else "")
+        diff_color = COLORS["COLOR_INCOME"] if total_diff > 0 else (COLORS["COLOR_EXPENSE"] if total_diff < 0 else COLORS["TEXT_PRIMARY"])
+        self._lbl_total_diff.setText(f"Total Difference: {diff_sign}{self._currency}{abs(total_diff):,.2f}")
+        self._lbl_total_diff.setStyleSheet(f"border: none; font-weight: bold; color: {diff_color};")
 
     def _on_cell_clicked(self, row: int, col: int):
         if col == 0:
@@ -576,8 +633,7 @@ class TransactionsView(QWidget):
     def _bulk_delete(self):
         if not hasattr(self, "_selected_txn_ids") or not self._selected_txn_ids: return
         if QMessageBox.question(self, "Delete", f"Delete {len(self._selected_txn_ids)} selected items?", QMessageBox.Yes | QMessageBox.No) == QMessageBox.Yes:
-            for tid in self._selected_txn_ids:
-                txn_svc.delete_transaction(tid)
+            txn_svc.bulk_delete_transactions(self._selected_txn_ids)
             self._bulk_bar.setVisible(False)
             self._load_table()
             self.data_updated.emit()
@@ -672,6 +728,8 @@ class TransactionsView(QWidget):
                         category_id=cat_id,
                         payment_method=payment,
                     )
+            if self._active_type == "expense" and self._budget:
+                bill_svc.sync_expense_debts_to_bills(self._budget["id"])
             self._cancel_edit()
             self._load_table()
             self.data_updated.emit()
