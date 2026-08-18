@@ -21,7 +21,7 @@ from db.database import Base
 # Shared type constant
 # ─────────────────────────────────────────────────────────────────────────────
 
-TRANSACTION_TYPES = ("income", "expense", "saving", "investment", "donation", "cashback")
+TRANSACTION_TYPES = ("income", "expense", "saving", "investment", "donation", "cashback", "transfer")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

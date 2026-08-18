@@ -22,6 +22,7 @@ COLORS: dict[str, str] = {
     "COLOR_INVESTMENT": "#8B5CF6",   # Purple
     "COLOR_DONATION":   "#F59E0B",   # Amber
     "COLOR_CASHBACK":   "#06B6D4",   # Cyan / Teal
+    "COLOR_TRANSFER":   "#6366F1",   # Indigo / Transfer
 
     "TEXT_PRIMARY":   "#F8FAFC",   # White
     "TEXT_SECONDARY": "#94A3B8",   # Light Gray
@@ -38,9 +39,10 @@ TYPE_META: dict[str, dict] = {
     "investment": {"label": "Investment", "color": COLORS["COLOR_INVESTMENT"], "text_color": "#FFFFFF", "icon": ""},
     "donation":   {"label": "Donation",   "color": COLORS["COLOR_DONATION"],   "text_color": "#FFFFFF", "icon": ""},
     "cashback":   {"label": "Cashback",   "color": COLORS["COLOR_CASHBACK"],   "text_color": "#000000", "icon": ""},
+    "transfer":   {"label": "Transfer",   "color": COLORS["COLOR_TRANSFER"],   "text_color": "#FFFFFF", "icon": ""},
 }
 
-TRANSACTION_TYPES = ["income", "expense", "saving", "investment", "donation", "cashback"]
+TRANSACTION_TYPES = ["income", "expense", "saving", "investment", "donation", "cashback", "transfer"]
 PAYMENT_METHODS          = ["Bank", "Cash", "Credit Card"]
 SAVING_PAYMENT_MODES     = ["Bank", "Cash", "Credit Card"]
 INVESTMENT_PAYMENT_MODES = ["Bank", "Cash", "Credit Card"]
