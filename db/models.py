@@ -115,13 +115,13 @@ class Transaction(Base):
     __tablename__ = "transactions"
 
     id             = Column(Integer,               primary_key=True, autoincrement=True)
-    budget_id      = Column(Integer,               ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False)
-    type           = Column(Enum(*TRANSACTION_TYPES), nullable=False)
+    budget_id      = Column(Integer,               ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False, index=True)
+    type           = Column(Enum(*TRANSACTION_TYPES), nullable=False, index=True)
     amount         = Column(Numeric(12, 2),        nullable=False)
     expected_amount = Column(Numeric(12, 2),        nullable=False, default=0)
-    date           = Column(Date,                  nullable=False)
-    category_id    = Column(Integer,               ForeignKey("expense_categories.id"), nullable=True)
-    source_id      = Column(Integer,               ForeignKey("income_sources.id"),     nullable=True)
+    date           = Column(Date,                  nullable=False, index=True)
+    category_id    = Column(Integer,               ForeignKey("expense_categories.id"), nullable=True, index=True)
+    source_id      = Column(Integer,               ForeignKey("income_sources.id"),     nullable=True, index=True)
     sub_label      = Column(String(100),           nullable=True)
     payment_method = Column(String(50),            nullable=True)
     bank_name      = Column(String(100),           nullable=True)
@@ -220,7 +220,7 @@ class Bill(Base):
     __tablename__ = "bills"
 
     id             = Column(Integer,        primary_key=True, autoincrement=True)
-    budget_id      = Column(Integer,        ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False)
+    budget_id      = Column(Integer,        ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False, index=True)
     title          = Column(String(150),    nullable=False)
     category_id    = Column(Integer,        ForeignKey("expense_categories.id"), nullable=True)
     amount         = Column(Numeric(12, 2), nullable=False, default=0)
@@ -251,7 +251,7 @@ class BankAccountBalance(Base):
     )
 
     id              = Column(Integer,        primary_key=True, autoincrement=True)
-    budget_id       = Column(Integer,        ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False)
+    budget_id       = Column(Integer,        ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False, index=True)
     bank_account_id = Column(Integer,        ForeignKey("bank_accounts.id", ondelete="CASCADE"), nullable=False)
     opening_balance = Column(Numeric(12, 2), nullable=False, default=0)
     created_at      = Column(DateTime,       nullable=False, default=datetime.utcnow)

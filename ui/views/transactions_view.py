@@ -10,7 +10,8 @@ from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit, QCheckBox,
-    QScrollArea, QFrame, QMessageBox, QAbstractItemView, QDoubleSpinBox, QDateEdit
+    QScrollArea, QFrame, QMessageBox, QAbstractItemView, QDoubleSpinBox, QDateEdit,
+    QFileDialog
 )
 
 import services.budget_service as bgt_svc
@@ -763,10 +764,29 @@ class TransactionsView(QWidget):
             self.data_updated.emit()
 
     def _export_csv(self):
-        path, _ = exp_svc.filedialog_save_csv() if hasattr(exp_svc, "filedialog_save_csv") else (None, None)
+        if not self._budget:
+            return
+        default_name = f"transactions_{self._budget['month']}_{self._budget['year']}.csv"
+        path, _ = QFileDialog.getSaveFileName(self, "Export Transactions CSV", default_name, "CSV Files (*.csv)")
+        if path:
+            try:
+                txns = txn_svc.get_transactions(budget_id=self._budget["id"], txn_type=self._active_type)
+                count = exp_svc.export_transactions_csv(txns, path)
+                QMessageBox.information(self, "Export Complete", f"Exported {count} transaction(s) to CSV:\n{path}")
+            except Exception as exc:
+                QMessageBox.critical(self, "Export Failed", str(exc))
 
     def _import_csv(self):
-        pass
+        path, _ = QFileDialog.getOpenFileName(self, "Import Transactions CSV", "", "CSV Files (*.csv)")
+        if path:
+            try:
+                imported, errors = exp_svc.import_transactions_csv(path)
+                err_msg = f"\n\nErrors encountered:\n" + "\n".join(errors[:5]) if errors else ""
+                QMessageBox.information(self, "Import Complete", f"Successfully imported {imported} transaction(s).{err_msg}")
+                self._load_table()
+                self.data_updated.emit()
+            except Exception as exc:
+                QMessageBox.critical(self, "Import Failed", str(exc))
 
     def _refresh_categories(self):
         if "category" in self._entries:
