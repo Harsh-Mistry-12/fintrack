@@ -16,9 +16,10 @@ from PySide6.QtWidgets import (
 from db.database import (
     load_config, save_config, test_connection, get_db_profiles,
     get_active_profile_name, save_db_profile, delete_db_profile,
-    set_active_db_profile, init_engine
+    set_active_db_profile, init_engine, init_db
 )
 import services.export_service as exp_svc
+import services.budget_service as bgt_svc
 from ui.styles.theme import COLORS
 from ui.widgets.icons import get_icon
 
@@ -196,34 +197,74 @@ class SettingsView(QWidget):
             f"QFrame {{ background-color: {COLORS['BG_CARD']}; border: 1px solid {COLORS['BORDER']}; border-radius: 12px; }}"
         )
         c2_lay = QVBoxLayout(card2)
-        c2_lay.setContentsMargins(16, 14, 16, 16)
-        c2_lay.setSpacing(10)
+        c2_lay.setContentsMargins(18, 16, 18, 18)
+        c2_lay.setSpacing(14)
 
-        s2_title = QLabel("Application Preferences")
+        s2_title = QLabel("Application Preferences & Carry-Forward")
         s2_title.setFont(QFont("Segoe UI", 14, QFont.Bold))
         s2_title.setStyleSheet(f"border: none; color: {COLORS['TEXT_PRIMARY']};")
         c2_lay.addWidget(s2_title)
 
         curr_row = QHBoxLayout()
-        c_lbl = QLabel("Currency Symbol")
-        c_lbl.setFixedWidth(130)
-        c_lbl.setStyleSheet(f"border: none; color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
+        c_lbl = QLabel("Currency Symbol:")
+        c_lbl.setFixedWidth(140)
+        c_lbl.setStyleSheet(f"border: none; color: {COLORS['TEXT_SECONDARY']}; font-size: 12px;")
 
         self._curr_entry = QLineEdit(cfg.get("app", "currency_symbol", fallback="₹"))
-        self._curr_entry.setFixedWidth(60)
+        self._curr_entry.setFixedWidth(70)
+        self._curr_entry.setFixedHeight(32)
 
         curr_row.addWidget(c_lbl)
         curr_row.addWidget(self._curr_entry)
         curr_row.addStretch()
         c2_lay.addLayout(curr_row)
 
-        self._carry_chk = QCheckBox("Enable Carry-Forward by default for new months")
-        self._carry_chk.setChecked(cfg.getboolean("app", "default_carry_forward", fallback=True))
-        self._carry_chk.setStyleSheet(f"border: none; color: {COLORS['TEXT_SECONDARY']}; font-size: 11px;")
-        c2_lay.addWidget(self._carry_chk)
+        # Carry forward section box
+        cf_box = QFrame()
+        cf_box.setStyleSheet(
+            f"QFrame {{ background-color: {COLORS['BG_DARK']}; border: 1px solid {COLORS['BORDER']}; border-radius: 8px; }}"
+        )
+        cf_lay = QVBoxLayout(cf_box)
+        cf_lay.setContentsMargins(14, 12, 14, 12)
+        cf_lay.setSpacing(6)
 
-        save_pref_btn = QPushButton("Save Preferences")
-        save_pref_btn.setFixedHeight(34)
+        self._carry_chk = QCheckBox(" Enable Monthly Surplus Carry-Forward")
+        self._carry_chk.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        self._carry_chk.setChecked(cfg.getboolean("app", "carry_forward_default", fallback=True))
+        self._carry_chk.setCursor(Qt.PointingHandCursor)
+        self._carry_chk.setStyleSheet(
+            f"QCheckBox {{ color: {COLORS['TEXT_PRIMARY']}; border: none; }}"
+            f"QCheckBox::indicator {{ width: 18px; height: 18px; }}"
+        )
+        cf_lay.addWidget(self._carry_chk)
+
+        cf_desc = QLabel(
+            "When enabled, any unspent net balance / savings surplus from the previous calendar month is automatically added to the current month's Available Balance."
+        )
+        cf_desc.setFont(QFont("Segoe UI", 9))
+        cf_desc.setWordWrap(True)
+        cf_desc.setStyleSheet(f"color: {COLORS['TEXT_SECONDARY']}; border: none; padding-left: 24px;")
+        cf_lay.addWidget(cf_desc)
+
+        self._apply_all_chk = QCheckBox(" Apply this setting to existing monthly budgets immediately")
+        self._apply_all_chk.setChecked(True)
+        self._apply_all_chk.setFont(QFont("Segoe UI", 9))
+        self._apply_all_chk.setCursor(Qt.PointingHandCursor)
+        self._apply_all_chk.setStyleSheet(
+            f"QCheckBox {{ color: {COLORS['ACCENT']}; border: none; margin-top: 6px; padding-left: 24px; }}"
+        )
+        cf_lay.addWidget(self._apply_all_chk)
+
+        c2_lay.addWidget(cf_box)
+
+        save_pref_btn = QPushButton(" Save Preferences")
+        save_pref_btn.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        save_pref_btn.setFixedHeight(36)
+        save_pref_btn.setCursor(Qt.PointingHandCursor)
+        save_pref_btn.setStyleSheet(
+            f"QPushButton {{ background-color: {COLORS['ACCENT']}; color: #000000; border-radius: 6px; padding: 0 20px; border: none; }}"
+            f"QPushButton:hover {{ background-color: {COLORS['ACCENT_HOVER']}; }}"
+        )
         save_pref_btn.clicked.connect(self._save_app_prefs)
         c2_lay.addWidget(save_pref_btn, alignment=Qt.AlignLeft)
 
@@ -355,6 +396,7 @@ class SettingsView(QWidget):
         save_db_profile(current_prof, fields, set_active=True)
         try:
             init_engine(reconnect=True)
+            init_db()
             self._reload_profiles_list(select_name=current_prof)
             self.data_refreshed.emit()
             QMessageBox.information(
@@ -367,6 +409,7 @@ class SettingsView(QWidget):
     def _refresh_and_recall_data(self):
         try:
             init_engine(reconnect=True)
+            init_db()
             self._reload_profiles_list()
             self.data_refreshed.emit()
             QMessageBox.information(
@@ -411,11 +454,24 @@ class SettingsView(QWidget):
         if not cfg.has_section("app"):
             cfg.add_section("app")
 
-        cfg.set("app", "currency_symbol", self._curr_entry.text().strip())
-        cfg.set("app", "default_carry_forward", "true" if self._carry_chk.isChecked() else "false")
+        curr_sym = self._curr_entry.text().strip() or "₹"
+        cfg.set("app", "currency_symbol", curr_sym)
 
+        is_cf_on = self._carry_chk.isChecked()
+        apply_existing = self._apply_all_chk.isChecked()
+
+        cfg.set("app", "carry_forward_default", "true" if is_cf_on else "false")
         save_config(cfg)
-        QMessageBox.information(self, "Saved", "Application preferences saved.")
+
+        bgt_svc.set_global_carry_forward(is_cf_on, apply_to_all_budgets=apply_existing)
+
+        status_text = "ON (Active)" if is_cf_on else "OFF (Disabled)"
+        QMessageBox.information(
+            self,
+            "Preferences Saved",
+            f"Application preferences saved successfully!\n\n• Carry-Forward: {status_text}\n• Currency: {curr_sym}"
+        )
+        self.data_refreshed.emit()
 
     def _run_backup(self):
         try:
@@ -436,6 +492,9 @@ class SettingsView(QWidget):
 
     def load_data(self, *args):
         self._reload_profiles_list()
+        cfg = load_config()
+        self._curr_entry.setText(cfg.get("app", "currency_symbol", fallback="₹"))
+        self._carry_chk.setChecked(cfg.getboolean("app", "carry_forward_default", fallback=True))
 
     def on_month_synced(self, *args):
         pass

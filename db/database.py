@@ -310,13 +310,20 @@ def init_engine(reconnect: bool = False):
         expire_on_commit=False,  # keep ORM attrs accessible after commit/close
     )
 
+    # Automatically ensure all ORM tables and migrations exist for this engine
+    try:
+        init_db(engine=_engine)
+    except Exception as e:
+        print(f"Warning during auto schema init: {e}")
+
     return _engine
 
 
 def get_engine():
-    """Return the initialised engine (raises if init_engine() not yet called)."""
+    """Return the initialised engine (auto-initialises if init_engine() not yet called)."""
+    global _engine
     if _engine is None:
-        raise RuntimeError("Engine not initialised — call init_engine() first.")
+        init_engine()
     return _engine
 
 
@@ -337,8 +344,9 @@ def db_session() -> Generator[Session, None, None]:
         with db_session() as s:
             s.add(some_model_instance)
     """
+    global _SessionLocal
     if _SessionLocal is None:
-        raise RuntimeError("Session factory not initialised — call init_engine() first.")
+        init_engine()
     session: Session = _SessionLocal()
     try:
         yield session
@@ -354,58 +362,43 @@ def db_session() -> Generator[Session, None, None]:
 # Schema creation
 # ─────────────────────────────────────────────────────────────────────────────
 
-def init_db() -> None:
+def init_db(engine=None) -> None:
     """Create all ORM-defined tables that don't yet exist in the database and auto-migrate new columns."""
+    from sqlalchemy import inspect
     import db.models  # noqa: F401 — registers all models with Base
-    engine = init_engine()
+    if engine is None:
+        engine = init_engine()
     Base.metadata.create_all(bind=engine)
 
-    # Auto-migration for schema additions
-    with engine.connect() as conn:
-        try:
-            conn.execute(text("ALTER TABLE transactions ADD COLUMN bank_name VARCHAR(100) NULL"))
-            conn.commit()
-        except Exception:
-            pass
+    try:
+        insp = inspect(engine)
+        table_names = set(insp.get_table_names())
 
-        try:
-            conn.execute(text("ALTER TABLE recurring_templates ADD COLUMN bank_name VARCHAR(100) NULL"))
-            conn.commit()
-        except Exception:
-            pass
+        with engine.connect() as conn:
+            # 1. Transactions columns
+            if "transactions" in table_names:
+                txn_cols = {c["name"] for c in insp.get_columns("transactions")}
+                if "bank_name" not in txn_cols:
+                    conn.execute(text("ALTER TABLE transactions ADD COLUMN bank_name VARCHAR(100) NULL"))
+                if "expected_amount" not in txn_cols:
+                    conn.execute(text("ALTER TABLE transactions ADD COLUMN expected_amount DECIMAL(12, 2) NULL DEFAULT 0"))
 
-        try:
-            conn.execute(text("ALTER TABLE transactions ADD COLUMN expected_amount DECIMAL(12, 2) NULL DEFAULT 0"))
-            conn.commit()
-        except Exception:
-            pass
+            # 2. Recurring templates columns
+            if "recurring_templates" in table_names:
+                rec_cols = {c["name"] for c in insp.get_columns("recurring_templates")}
+                if "bank_name" not in rec_cols:
+                    conn.execute(text("ALTER TABLE recurring_templates ADD COLUMN bank_name VARCHAR(100) NULL"))
 
-        try:
-            conn.execute(text("ALTER TABLE budgets ADD COLUMN start_cash DECIMAL(12, 2) NULL DEFAULT 0"))
-            conn.commit()
-        except Exception:
-            pass
+            # 3. Budgets columns
+            if "budgets" in table_names:
+                bgt_cols = {c["name"] for c in insp.get_columns("budgets")}
+                if "start_cash" not in bgt_cols:
+                    conn.execute(text("ALTER TABLE budgets ADD COLUMN start_cash DECIMAL(12, 2) NULL DEFAULT 0"))
+                if "start_bank" not in bgt_cols:
+                    conn.execute(text("ALTER TABLE budgets ADD COLUMN start_bank DECIMAL(12, 2) NULL DEFAULT 0"))
+                if "start_card" not in bgt_cols:
+                    conn.execute(text("ALTER TABLE budgets ADD COLUMN start_card DECIMAL(12, 2) NULL DEFAULT 0"))
 
-        try:
-            conn.execute(text("ALTER TABLE budgets ADD COLUMN start_bank DECIMAL(12, 2) NULL DEFAULT 0"))
             conn.commit()
-        except Exception:
-            pass
-
-        try:
-            conn.execute(text("ALTER TABLE budgets ADD COLUMN start_card DECIMAL(12, 2) NULL DEFAULT 0"))
-            conn.commit()
-        except Exception:
-            pass
-
-        try:
-            conn.execute(text("ALTER TABLE transactions MODIFY COLUMN type ENUM('income', 'expense', 'saving', 'investment', 'donation', 'cashback') NOT NULL"))
-            conn.commit()
-        except Exception:
-            pass
-
-        try:
-            conn.execute(text("ALTER TABLE recurring_templates MODIFY COLUMN type ENUM('income', 'expense', 'saving', 'investment', 'donation', 'cashback') NOT NULL"))
-            conn.commit()
-        except Exception:
-            pass
+    except Exception as e:
+        print(f"Notice: schema check skipped: {e}")

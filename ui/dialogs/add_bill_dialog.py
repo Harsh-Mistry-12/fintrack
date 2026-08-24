@@ -116,6 +116,7 @@ class AddBillDialog(QDialog):
         banks = cat_svc.get_all_bank_accounts()
         for b in banks:
             self._bank_combo.addItem(b["name"], b["name"])
+        self._bank_combo.currentIndexChanged.connect(self._on_bank_combo_changed)
         form.addRow("Bank / Credit Card:", self._bank_combo)
 
         # 9. Notes
@@ -146,6 +147,24 @@ class AddBillDialog(QDialog):
         btn_row.addWidget(btn_save)
 
         layout.addLayout(btn_row)
+
+    def _on_bank_combo_changed(self, index: int):
+        bank_name = self._bank_combo.currentData()
+        if not bank_name:
+            return
+        bn_lower = bank_name.lower()
+        if "card" in bn_lower or "flipkart" in bn_lower or "freedom" in bn_lower:
+            idx = self._pay_method_combo.findData("Credit Card")
+            if idx >= 0:
+                self._pay_method_combo.setCurrentIndex(idx)
+        elif "cash" in bn_lower:
+            idx = self._pay_method_combo.findData("Cash")
+            if idx >= 0:
+                self._pay_method_combo.setCurrentIndex(idx)
+        else:
+            idx = self._pay_method_combo.findData("Bank")
+            if idx >= 0:
+                self._pay_method_combo.setCurrentIndex(idx)
 
     def _on_paid_toggled(self, checked: bool):
         self._paid_date_edit.setEnabled(checked)

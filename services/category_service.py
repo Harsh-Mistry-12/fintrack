@@ -267,15 +267,12 @@ _DEFAULT_BANKS = [
 def seed_bank_accounts() -> None:
     from db.models import BankAccount
     with db_session() as session:
-        # Check if old defaults exist, replace with exact list
         existing_names = set(b.name for b in session.query(BankAccount).all())
-        expected_names = set(_DEFAULT_BANKS)
-
-        if existing_names != expected_names:
-            session.query(BankAccount).delete()
-            for b in _DEFAULT_BANKS:
-                b_type = "credit_card" if ("AXIS" in b or "FREEDOM" in b) else "bank"
+        for b in _DEFAULT_BANKS:
+            if b not in existing_names:
+                b_type = "credit_card" if ("AXIS" in b.upper() or "FREEDOM" in b.upper() or "CARD" in b.upper()) else "bank"
                 session.add(BankAccount(name=b, type=b_type))
+
 
 
 def get_all_bank_accounts(include_inactive: bool = False) -> list[dict]:

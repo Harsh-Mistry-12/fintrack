@@ -128,7 +128,7 @@ def get_budget_by_id(budget_id: int) -> Optional[dict]:
 
 
 def update_carry_forward(budget_id: int, enabled: bool) -> dict:
-    """Toggle carry-forward for a budget; zeroes the amount when disabled."""
+    """Toggle carry-forward for a budget; recalculates amount if enabled, zeroes when disabled."""
     with db_session() as session:
         budget = session.get(Budget, budget_id)
         if not budget:
@@ -136,7 +136,33 @@ def update_carry_forward(budget_id: int, enabled: bool) -> dict:
         budget.carry_forward_enabled = enabled
         if not enabled:
             budget.carry_forward_amount = 0
+        else:
+            cf = _calc_previous_net(session, budget.month, budget.year)
+            budget.carry_forward_amount = max(cf, 0.0)
         return _budget_to_dict(budget)
+
+
+def set_global_carry_forward(enabled: bool, apply_to_all_budgets: bool = False) -> None:
+    """Update carry forward in config.ini and optionally update existing budgets."""
+    from db.database import save_config
+    cfg = load_config()
+    if not cfg.has_section("app"):
+        cfg.add_section("app")
+    cfg.set("app", "carry_forward_default", "true" if enabled else "false")
+    save_config(cfg)
+
+    if apply_to_all_budgets:
+        with db_session() as session:
+            budgets = session.query(Budget).all()
+            for b in budgets:
+                b.carry_forward_enabled = enabled
+                if not enabled:
+                    b.carry_forward_amount = 0
+                else:
+                    cf = _calc_previous_net(session, b.month, b.year)
+                    b.carry_forward_amount = max(cf, 0.0)
+            session.commit()
+
 
 
 def update_starting_balances(budget_id: int, cash: float, bank: float, card: float) -> dict:

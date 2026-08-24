@@ -16,6 +16,7 @@ from db.database import load_config
 import services.export_service as exp_svc
 from ui.views.dashboard_view import DashboardView
 from ui.views.transactions_view import TransactionsView
+from ui.views.banks_cards_view import BanksCardsView
 from ui.views.investments_view import InvestmentsView
 from ui.views.reports_view import ReportsView
 from ui.views.categories_view import CategoriesView
@@ -43,7 +44,7 @@ class MainWindow(QMainWindow):
         self._cur_month = today.month
         self._cur_year = today.year
         self._current_view_name = "dashboard"
-        self._dirty_views = {"dashboard", "transactions", "bills", "investments", "reports", "categories", "history"}
+        self._dirty_views = {"dashboard", "transactions", "banks", "bills", "investments", "reports", "categories", "history"}
 
         self._build_ui(currency)
         self._show_view("dashboard")
@@ -81,6 +82,7 @@ class MainWindow(QMainWindow):
         nav_items = [
             ("dashboard",    "Dashboard"),
             ("transactions", "Transactions"),
+            ("banks",        "Banks & Cards"),
             ("bills",        "Bill Tracker"),
             ("investments",  "Investments"),
             ("reports",      "Reports"),
@@ -121,6 +123,7 @@ class MainWindow(QMainWindow):
         self.views = {
             "dashboard":    DashboardView(currency=currency),
             "transactions": TransactionsView(currency=currency),
+            "banks":        BanksCardsView(currency=currency),
             "bills":        BillsView(currency=currency),
             "investments":  InvestmentsView(currency=currency),
             "reports":      ReportsView(currency=currency),
@@ -136,6 +139,8 @@ class MainWindow(QMainWindow):
         self.views["reports"].navigate_transactions.connect(self.navigate_to_transactions)
         self.views["transactions"].month_changed.connect(self._on_month_changed)
         self.views["transactions"].data_updated.connect(self._refresh_all_views)
+        self.views["banks"].month_changed.connect(self._on_month_changed)
+        self.views["banks"].data_updated.connect(self._refresh_all_views)
         self.views["bills"].month_changed.connect(self._on_month_changed)
         self.views["bills"].data_updated.connect(self._refresh_all_views)
         self.views["categories"].category_changed.connect(self._on_categories_changed)
@@ -173,20 +178,20 @@ class MainWindow(QMainWindow):
         self._stack.setCurrentWidget(view)
         if name in self._dirty_views:
             if hasattr(view, "load_data"):
-                if name in ("dashboard", "transactions", "bills"):
+                if name in ("dashboard", "transactions", "bills", "banks"):
                     view.load_data(self._cur_month, self._cur_year)
                 else:
                     view.load_data()
             self._dirty_views.discard(name)
 
     def _mark_all_dirty(self):
-        self._dirty_views = {"dashboard", "transactions", "bills", "investments", "reports", "categories", "history"}
+        self._dirty_views = {"dashboard", "transactions", "banks", "bills", "investments", "reports", "categories", "history"}
 
     def _load_active_view(self):
         name = self._current_view_name
         view = self.views[name]
         if hasattr(view, "load_data"):
-            if name in ("dashboard", "transactions", "bills"):
+            if name in ("dashboard", "transactions", "bills", "banks"):
                 view.load_data(self._cur_month, self._cur_year)
             else:
                 view.load_data()

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 import services.budget_service as bgt_svc
 import services.transaction_service as txn_svc
+import services.account_service as acc_svc
 from ui.widgets.summary_card import SummaryCard
 from ui.widgets.chart_widget import ChartWidget
 from ui.dialogs.add_transaction_dialog import AddTransactionDialog
@@ -108,48 +109,6 @@ class DashboardView(QWidget):
         cards_row.addWidget(self._card_alloc)
         cards_row.addWidget(self._card_net)
         root.addLayout(cards_row)
-
-        # Row 1.5: Starting Balances Editor Card
-        sb_card = QFrame()
-        sb_card.setStyleSheet(
-            f"QFrame {{ background-color: {COLORS['BG_CARD']}; border: 1px solid {COLORS['BORDER']}; border-radius: 12px; }}"
-        )
-        sb_layout = QHBoxLayout(sb_card)
-        sb_layout.setContentsMargins(14, 10, 14, 10)
-        sb_layout.setSpacing(12)
-        
-        sb_title = QLabel("Monthly Starting:")
-        sb_title.setFont(QFont("Segoe UI", 11, QFont.Bold))
-        sb_title.setStyleSheet(f"border: none; color: {COLORS['TEXT_PRIMARY']};")
-        sb_layout.addWidget(sb_title)
-        
-        sb_layout.addWidget(QLabel("Bank:"))
-        self._bank_start = QDoubleSpinBox()
-        self._bank_start.setRange(0.0, 99999999.0)
-        self._bank_start.setPrefix(f"{self._currency} ")
-        sb_layout.addWidget(self._bank_start)
-        
-        sb_layout.addWidget(QLabel("Cash:"))
-        self._cash_start = QDoubleSpinBox()
-        self._cash_start.setRange(0.0, 99999999.0)
-        self._cash_start.setPrefix(f"{self._currency} ")
-        sb_layout.addWidget(self._cash_start)
-        
-        sb_layout.addWidget(QLabel("Credit Card Limit:"))
-        self._card_start = QDoubleSpinBox()
-        self._card_start.setRange(0.0, 99999999.0)
-        self._card_start.setPrefix(f"{self._currency} ")
-        sb_layout.addWidget(self._card_start)
-        
-        sb_save = QPushButton("Update Balances")
-        sb_save.setFixedHeight(30)
-        sb_save.setStyleSheet(
-            f"background-color: {COLORS['ACCENT']}; color: #000000; border-radius: 6px; padding: 0 12px; font-weight: bold; border: none;"
-        )
-        sb_save.clicked.connect(self._update_starting_balances)
-        sb_layout.addWidget(sb_save)
-        
-        root.addWidget(sb_card)
 
         # Row 2: 70% Chart / 30% Recent List
         row2 = QHBoxLayout()
@@ -275,14 +234,6 @@ class DashboardView(QWidget):
         r4_layout.addLayout(pb_row)
         root.addWidget(row4_card)
 
-    def _update_starting_balances(self):
-        if not self._budget: return
-        cash = self._cash_start.value()
-        bank = self._bank_start.value()
-        card = self._card_start.value()
-        bgt_svc.update_starting_balances(self._budget["id"], cash, bank, card)
-        self.load_data(self._budget["month"], self._budget["year"])
-
     def load_data(self, month: int | None = None, year: int | None = None):
         today = date.today()
         month = month or today.month
@@ -300,17 +251,6 @@ class DashboardView(QWidget):
                 sel = i
         self._month_combo.setCurrentIndex(sel)
         self._month_combo.blockSignals(False)
-
-        # Set Starting balance inputs
-        self._cash_start.blockSignals(True)
-        self._bank_start.blockSignals(True)
-        self._card_start.blockSignals(True)
-        self._cash_start.setValue(self._budget.get("start_cash", 0.0))
-        self._bank_start.setValue(self._budget.get("start_bank", 0.0))
-        self._card_start.setValue(self._budget.get("start_card", 0.0))
-        self._cash_start.blockSignals(False)
-        self._bank_start.blockSignals(False)
-        self._card_start.blockSignals(False)
 
         self._refresh_content()
 
@@ -364,28 +304,47 @@ class DashboardView(QWidget):
             item.setForeground(QColor(meta.get("color", COLORS["TEXT_PRIMARY"])))
             self._recent_list.addItem(item)
 
-        # Populate account panels
-        ac_summary = summary.get("account_summary", {})
+        # Populate account panels from account_service
+        acc_summary = acc_svc.get_accounts_summary(bid)
+        
+        # Calculate Bank totals (excluding Cash)
+        bank_accounts = [b for b in acc_summary.get("banks", []) if b["name"].lower() != "cash"]
+        bank_start = sum(b["opening"] for b in bank_accounts)
+        bank_in = sum(b["inflows"] for b in bank_accounts)
+        bank_out = sum(b["outflows"] for b in bank_accounts)
+        bank_curr = sum(b["current"] for b in bank_accounts)
+
+        # Calculate Cash totals
+        cash_accounts = [b for b in acc_summary.get("banks", []) if b["name"].lower() == "cash"]
+        cash_start = sum(b["opening"] for b in cash_accounts)
+        cash_in = sum(b["inflows"] for b in cash_accounts)
+        cash_out = sum(b["outflows"] for b in cash_accounts)
+        cash_curr = sum(b["current"] for b in cash_accounts)
+
+        # Calculate Card totals
+        card_start = acc_summary.get("total_card_opening", 0.0)
+        card_in = acc_summary.get("total_card_payments", 0.0)
+        card_out = acc_summary.get("total_card_spends", 0.0)
+        card_curr = acc_summary.get("total_card_current", 0.0)
+
+        stats_map = {
+            "Bank": (bank_start, bank_in, bank_out, bank_curr),
+            "Cash": (cash_start, cash_in, cash_out, cash_curr),
+            "Credit Card": (card_start, card_in, card_out, card_curr),
+        }
+
         for ac in ["Bank", "Cash", "Credit Card"]:
             p_stat, p_list = self._ac_panels[ac]
             p_list.clear()
             
-            start_val = 0.0
-            if ac == "Bank": start_val = self._budget.get("start_bank", 0.0)
-            elif ac == "Cash": start_val = self._budget.get("start_cash", 0.0)
-            elif ac == "Credit Card": start_val = self._budget.get("start_card", 0.0)
-            
-            info = ac_summary.get(ac, {"spent": 0.0, "income": 0.0})
-            spent = info["spent"]
-            income = info["income"]
-            current = start_val - spent
+            start_val, income, spent, current = stats_map[ac]
             
             p_stat.setText(
-                f"Start: {self._currency}{start_val:,.2f} • In: {self._currency}{income:,.2f} • Out: {self._currency}{spent:,.2f}\n"
+                f"Opening: {self._currency}{start_val:,.2f} • In: {self._currency}{income:,.2f} • Out: {self._currency}{spent:,.2f}\n"
                 f"Current Balance: {self._currency}{current:,.2f}"
             )
             
-            ac_txns = [t for t in txns if t["payment_method"] == ac][:5]
+            ac_txns = [t for t in txns if (t.get("payment_method") == ac or (ac == "Bank" and t.get("payment_method") not in ("Cash", "Credit Card")) or (ac == "Credit Card" and t.get("payment_method") == "Credit Card"))][:5]
             for t in ac_txns:
                 meta = TYPE_META.get(t["type"], {})
                 label = t.get("category_name") or t.get("source_name") or t.get("sub_label") or t["type"].title()
@@ -393,6 +352,25 @@ class DashboardView(QWidget):
                 item = QListWidgetItem(f"{meta.get('icon', '•')} {t['date_str']} · {label:<14} {sign}{self._currency}{t['amount']:,.2f}")
                 item.setForeground(QColor(meta.get("color", COLORS["TEXT_PRIMARY"])))
                 p_list.addItem(item)
+
+        # Progress bars
+        inc = summary["income"] or 1.0
+        exp_pct = min(1.0, summary["expense"] / inc)
+        sav_pct = min(1.0, summary["saving"] / inc)
+        inv_pct = min(1.0, summary["investment"] / inc)
+        don_pct = min(1.0, summary["donation"] / inc)
+
+        self._bars["budget_used"][0].setValue(int(exp_pct * 100))
+        self._bars["budget_used"][1].setText(f"{exp_pct*100:.1f}%")
+
+        self._bars["savings_rate"][0].setValue(int(sav_pct * 100))
+        self._bars["savings_rate"][1].setText(f"{sav_pct*100:.1f}%")
+
+        self._bars["invest_pct"][0].setValue(int(inv_pct * 100))
+        self._bars["invest_pct"][1].setText(f"{inv_pct*100:.1f}%")
+
+        self._bars["donation_pct"][0].setValue(int(don_pct * 100))
+        self._bars["donation_pct"][1].setText(f"{don_pct*100:.1f}%")
 
         # Progress bars
         inc = summary["income"] or 1.0

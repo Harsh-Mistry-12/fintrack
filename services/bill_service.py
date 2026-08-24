@@ -13,6 +13,81 @@ from db.database import db_session
 from db.models import Bill, Transaction, ExpenseCategory
 
 
+def sync_bills_to_transactions(budget_id: int) -> int:
+    """
+    Ensure every Paid Bill in the budget has a corresponding Expense Transaction
+    so that it reflects in Transactions, Dashboard, Reports, History, and Banks & Cards.
+    Removes synced transactions if a bill is marked unpaid or deleted.
+    """
+    synced_count = 0
+    with db_session() as session:
+        bills = session.query(Bill).filter_by(budget_id=budget_id).all()
+        txns = session.query(Transaction).filter_by(budget_id=budget_id).all()
+
+        # Index transactions by bill tag e.g. "[Bill #12]" or "[Bill] Title"
+        bill_tag_txns = {}
+        for t in txns:
+            if t.notes and t.notes.startswith("[Bill"):
+                # Try to extract bill ID if present
+                for b in bills:
+                    tag = f"[Bill #{b.id}]"
+                    alt_tag = f"[Bill] {b.title}"
+                    if tag in t.notes or alt_tag in t.notes:
+                        bill_tag_txns[b.id] = t
+                        break
+
+        for b in bills:
+            matched_txn = bill_tag_txns.get(b.id)
+
+            if b.is_paid:
+                txn_date = b.paid_date or b.due_date or date.today()
+                tag_prefix = f"[Bill #{b.id}] {b.title}"
+                notes_str = tag_prefix + (f" - {b.notes}" if b.notes else "")
+
+                # Infer payment method if not explicitly set
+                pay_method = b.payment_method
+                if not pay_method:
+                    b_name_lower = (b.bank_name or "").lower()
+                    if "card" in b_name_lower or "flipkart" in b_name_lower or "freedom" in b_name_lower:
+                        pay_method = "Credit Card"
+                    elif "cash" in b_name_lower:
+                        pay_method = "Cash"
+                    else:
+                        pay_method = "Bank"
+
+                if matched_txn:
+                    # Update transaction if amounts or details changed
+                    matched_txn.amount = b.amount
+                    matched_txn.date = txn_date
+                    matched_txn.category_id = b.category_id
+                    matched_txn.payment_method = pay_method
+                    matched_txn.bank_name = b.bank_name
+                    matched_txn.notes = notes_str
+                    matched_txn.sub_label = b.title
+                else:
+                    new_txn = Transaction(
+                        budget_id=b.budget_id,
+                        type="expense",
+                        amount=b.amount,
+                        date=txn_date,
+                        category_id=b.category_id,
+                        payment_method=pay_method,
+                        bank_name=b.bank_name,
+                        notes=notes_str,
+                        sub_label=b.title,
+                        is_recurring=False,
+                    )
+                    session.add(new_txn)
+                    synced_count += 1
+            else:
+                # If bill is unpaid, delete any previously auto-synced transaction
+                if matched_txn:
+                    session.delete(matched_txn)
+
+        session.commit()
+    return synced_count
+
+
 def add_bill(
     budget_id: int,
     title: str,
@@ -25,11 +100,20 @@ def add_bill(
     bank_name: Optional[str] = None,
     notes: Optional[str] = None,
 ) -> Bill:
-    """Create a new bill entry for a budget month."""
+    """Create a new bill entry for a budget month and sync transaction if paid."""
     if is_paid and not paid_date:
         paid_date = date.today()
     elif not is_paid:
         paid_date = None
+
+    if not payment_method and bank_name:
+        bn_lower = bank_name.lower()
+        if "card" in bn_lower or "flipkart" in bn_lower or "freedom" in bn_lower:
+            payment_method = "Credit Card"
+        elif "cash" in bn_lower:
+            payment_method = "Cash"
+        else:
+            payment_method = "Bank"
 
     with db_session() as session:
         b = Bill(
@@ -47,78 +131,17 @@ def add_bill(
         session.add(b)
         session.commit()
         session.refresh(b)
-        return b
+        bill_id = b.id
 
-
-def sync_expense_debts_to_bills(budget_id: int) -> int:
-    """
-    Find Expense transactions for the given budget where:
-    - Category name matches 'Debts' or contains 'debt'
-    - Account / Payment Method is 'Credit Card' or contains 'credit card' or bank account name contains 'card'
-    Automatically creates corresponding Bill entries in the Bill Tracker if not already present.
-    """
-    added_count = 0
+    sync_bills_to_transactions(budget_id)
 
     with db_session() as session:
-        txns = (
-            session.query(Transaction)
-            .options(joinedload(Transaction.category))
-            .filter(Transaction.budget_id == budget_id, Transaction.type == "expense")
-            .all()
-        )
-        if not txns:
-            return 0
-
-        existing_bills = session.execute(
-            select(Bill).where(Bill.budget_id == budget_id)
-        ).scalars().all()
-
-        existing_signatures = set()
-        for eb in existing_bills:
-            sig = f"{eb.title.lower()}_{float(eb.amount)}_{eb.due_date}"
-            existing_signatures.add(sig)
-
-        for t in txns:
-            cat_name = (t.category.name if t.category else "").lower()
-            pay_method = (t.payment_method or "").lower()
-            bank_name = (t.bank_name or "").lower()
-
-            is_debt_cat = "debt" in cat_name
-            is_credit_card = "credit card" in pay_method or "credit card" in bank_name or "card" in pay_method or "card" in bank_name
-
-            if is_debt_cat and is_credit_card:
-                c_display = t.category.name if t.category else "Debts"
-                title = t.notes or f"{c_display} ({t.bank_name or t.payment_method or 'Credit Card'})"
-                amt = float(t.amount)
-                due_dt = t.date
-                sig = f"{title.lower()}_{amt}_{due_dt}"
-
-                if sig not in existing_signatures:
-                    b = Bill(
-                        budget_id=budget_id,
-                        title=title,
-                        category_id=t.category_id,
-                        amount=amt,
-                        due_date=due_dt,
-                        is_paid=True,
-                        paid_date=due_dt,
-                        payment_method=t.payment_method,
-                        bank_name=t.bank_name,
-                        notes=f"Auto-synced from Expense Transaction (Category: {c_display}, Account: {t.bank_name or t.payment_method})",
-                    )
-                    session.add(b)
-                    existing_signatures.add(sig)
-                    added_count += 1
-
-        if added_count > 0:
-            session.commit()
-
-    return added_count
+        return session.get(Bill, bill_id)
 
 
 def get_bills(budget_id: int) -> List[Dict[str, Any]]:
     """Retrieve all bill records for the specified budget month."""
-    sync_expense_debts_to_bills(budget_id)
+    sync_bills_to_transactions(budget_id)
 
     with db_session() as session:
         stmt = select(Bill).where(Bill.budget_id == budget_id).order_by(Bill.due_date.asc(), Bill.id.asc())
@@ -154,25 +177,32 @@ def get_bills(budget_id: int) -> List[Dict[str, Any]]:
 
 def toggle_bill_paid(bill_id: int, is_paid: bool, paid_date: Optional[date] = None) -> bool:
     """Quick 1-click toggle for marking a bill paid or unpaid."""
+    budget_id = None
     with db_session() as session:
         b = session.get(Bill, bill_id)
         if not b:
             return False
+        budget_id = b.budget_id
         b.is_paid = is_paid
         if is_paid:
             b.paid_date = paid_date or date.today()
         else:
             b.paid_date = None
         session.commit()
-        return True
+
+    if budget_id:
+        sync_bills_to_transactions(budget_id)
+    return True
 
 
 def update_bill(bill_id: int, **kwargs) -> bool:
     """Update bill fields."""
+    budget_id = None
     with db_session() as session:
         b = session.get(Bill, bill_id)
         if not b:
             return False
+        budget_id = b.budget_id
         for k, v in kwargs.items():
             if hasattr(b, k):
                 if k == "title" and isinstance(v, str):
@@ -183,18 +213,35 @@ def update_bill(bill_id: int, **kwargs) -> bool:
         elif not b.is_paid:
             b.paid_date = None
         session.commit()
-        return True
+
+    if budget_id:
+        sync_bills_to_transactions(budget_id)
+    return True
 
 
 def delete_bill(bill_id: int) -> bool:
-    """Delete a bill entry."""
+    """Delete a bill entry and remove its synced transaction."""
+    budget_id = None
     with db_session() as session:
         b = session.get(Bill, bill_id)
         if not b:
             return False
+        budget_id = b.budget_id
+
+        # Delete any synced transaction for this bill
+        tag = f"[Bill #{bill_id}]"
+        alt_tag = f"[Bill] {b.title}"
+        synced_txns = session.query(Transaction).filter(
+            Transaction.budget_id == budget_id,
+            (Transaction.notes.like(f"%{tag}%") | Transaction.notes.like(f"%{alt_tag}%"))
+        ).all()
+        for st in synced_txns:
+            session.delete(st)
+
         session.delete(b)
         session.commit()
-        return True
+
+    return True
 
 
 def get_bill_summary(budget_id: int) -> Dict[str, Any]:

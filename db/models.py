@@ -236,3 +236,28 @@ class Bill(Base):
     category = relationship("ExpenseCategory", foreign_keys=[category_id], lazy="joined")
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Bank Account Monthly Balance Model
+# ─────────────────────────────────────────────────────────────────────────────
+
+class BankAccountBalance(Base):
+    """
+    Monthly opening balance record for each bank account or credit card.
+    """
+
+    __tablename__ = "bank_account_balances"
+    __table_args__ = (
+        UniqueConstraint("budget_id", "bank_account_id", name="uq_budget_bank_account"),
+    )
+
+    id              = Column(Integer,        primary_key=True, autoincrement=True)
+    budget_id       = Column(Integer,        ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False)
+    bank_account_id = Column(Integer,        ForeignKey("bank_accounts.id", ondelete="CASCADE"), nullable=False)
+    opening_balance = Column(Numeric(12, 2), nullable=False, default=0)
+    created_at      = Column(DateTime,       nullable=False, default=datetime.utcnow)
+
+    budget       = relationship("Budget",      foreign_keys=[budget_id])
+    bank_account = relationship("BankAccount", foreign_keys=[bank_account_id], lazy="joined")
+
+
+
