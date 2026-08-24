@@ -13,6 +13,13 @@ from db.database import db_session
 from db.models import Bill, Transaction, ExpenseCategory
 
 
+def sync_expense_debts_to_bills(budget_id: int) -> int:
+    """
+    Helper method called when saving expense transactions to keep bill statuses in sync.
+    """
+    return sync_bills_to_transactions(budget_id)
+
+
 def sync_bills_to_transactions(budget_id: int) -> int:
     """
     Ensure every Paid Bill in the budget has a corresponding Expense Transaction
@@ -139,9 +146,10 @@ def add_bill(
         return session.get(Bill, bill_id)
 
 
-def get_bills(budget_id: int) -> List[Dict[str, Any]]:
+def get_bills(budget_id: int, sync: bool = False) -> List[Dict[str, Any]]:
     """Retrieve all bill records for the specified budget month."""
-    sync_bills_to_transactions(budget_id)
+    if sync:
+        sync_bills_to_transactions(budget_id)
 
     with db_session() as session:
         stmt = select(Bill).where(Bill.budget_id == budget_id).order_by(Bill.due_date.asc(), Bill.id.asc())

@@ -372,25 +372,6 @@ class DashboardView(QWidget):
         self._bars["donation_pct"][0].setValue(int(don_pct * 100))
         self._bars["donation_pct"][1].setText(f"{don_pct*100:.1f}%")
 
-        # Progress bars
-        inc = summary["income"] or 1.0
-        exp_pct = min(1.0, summary["expense"] / inc)
-        sav_pct = min(1.0, summary["saving"] / inc)
-        inv_pct = min(1.0, summary["investment"] / inc)
-        don_pct = min(1.0, summary["donation"] / inc)
-
-        self._bars["budget_used"][0].setValue(int(exp_pct * 100))
-        self._bars["budget_used"][1].setText(f"{exp_pct*100:.1f}%")
-
-        self._bars["savings_rate"][0].setValue(int(sav_pct * 100))
-        self._bars["savings_rate"][1].setText(f"{sav_pct*100:.1f}%")
-
-        self._bars["invest_pct"][0].setValue(int(inv_pct * 100))
-        self._bars["invest_pct"][1].setText(f"{inv_pct*100:.1f}%")
-
-        self._bars["donation_pct"][0].setValue(int(don_pct * 100))
-        self._bars["donation_pct"][1].setText(f"{don_pct*100:.1f}%")
-
     def _on_month_changed_slot(self, index: int):
         if index < 0: return
         m, y = self._month_combo.itemData(index)

@@ -208,7 +208,12 @@ def _ensure_database_exists(
     """
     Connect to MySQL *without* specifying a target database, then
     execute CREATE DATABASE IF NOT EXISTS so subsequent connections work.
+    Skipped for non-local remote/cloud connections (e.g. TiCloud) to eliminate
+    unnecessary TLS handshake latency and permission errors on cloud clusters.
     """
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return
+
     server_url = URL.create(
         drivername="mysql+pymysql",
         username=user,
@@ -398,6 +403,24 @@ def init_db(engine=None) -> None:
                     conn.execute(text("ALTER TABLE budgets ADD COLUMN start_bank DECIMAL(12, 2) NULL DEFAULT 0"))
                 if "start_card" not in bgt_cols:
                     conn.execute(text("ALTER TABLE budgets ADD COLUMN start_card DECIMAL(12, 2) NULL DEFAULT 0"))
+
+            # 4. Auto-ensure performance indexes on high-frequency columns
+            indexes_to_create = [
+                ("idx_txn_budget_id", "transactions", "budget_id"),
+                ("idx_txn_type", "transactions", "type"),
+                ("idx_txn_date", "transactions", "date"),
+                ("idx_txn_category_id", "transactions", "category_id"),
+                ("idx_txn_source_id", "transactions", "source_id"),
+                ("idx_bills_budget_id", "bills", "budget_id"),
+                ("idx_bab_budget_id", "bank_account_balances", "budget_id"),
+            ]
+
+            for idx_name, tbl, col in indexes_to_create:
+                if tbl in table_names:
+                    try:
+                        conn.execute(text(f"CREATE INDEX {idx_name} ON `{tbl}` (`{col}`)"))
+                    except Exception:
+                        pass  # Index already exists or DB doesn't support IF NOT EXISTS syntax
 
             conn.commit()
     except Exception as e:

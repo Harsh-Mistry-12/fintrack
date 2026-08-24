@@ -264,7 +264,12 @@ _DEFAULT_BANKS = [
     "Cash",
 ]
 
+_bank_accounts_seeded = False
+
 def seed_bank_accounts() -> None:
+    global _bank_accounts_seeded
+    if _bank_accounts_seeded:
+        return
     from db.models import BankAccount
     with db_session() as session:
         existing_names = set(b.name for b in session.query(BankAccount).all())
@@ -272,6 +277,7 @@ def seed_bank_accounts() -> None:
             if b not in existing_names:
                 b_type = "credit_card" if ("AXIS" in b.upper() or "FREEDOM" in b.upper() or "CARD" in b.upper()) else "bank"
                 session.add(BankAccount(name=b, type=b_type))
+    _bank_accounts_seeded = True
 
 
 

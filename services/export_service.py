@@ -34,16 +34,29 @@ def export_transactions_csv(transactions: list[dict], filepath: str) -> int:
     Write a list of transaction dicts to a CSV file.
     Returns the number of rows written.
     """
-    os.makedirs(os.path.dirname(filepath), exist_ok=True) if os.path.dirname(filepath) else None
+    if os.path.dirname(filepath):
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
     with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=_CSV_HEADERS, extrasaction="ignore")
         writer.writeheader()
         for txn in transactions:
-            # Resolve budget month/year from budget_id if not present
+            b_month = txn.get("budget_month")
+            b_year = txn.get("budget_year")
+            if (not b_month or not b_year) and txn.get("budget_id"):
+                with db_session() as session:
+                    b = session.get(Budget, txn["budget_id"])
+                    if b:
+                        b_month, b_year = b.month, b.year
+            if (not b_month or not b_year) and txn.get("date"):
+                d_val = txn["date"]
+                if isinstance(d_val, str):
+                    d_val = date.fromisoformat(d_val)
+                b_month, b_year = d_val.month, d_val.year
+
             row = {
                 "id":             txn.get("id", ""),
-                "budget_month":   txn.get("budget_month", ""),
-                "budget_year":    txn.get("budget_year", ""),
+                "budget_month":   b_month or "",
+                "budget_year":    b_year or "",
                 "type":           txn.get("type", ""),
                 "amount":         txn.get("amount", ""),
                 "date":           txn.get("date", ""),

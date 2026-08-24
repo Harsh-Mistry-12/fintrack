@@ -142,15 +142,9 @@ def match_account_id(bank_name: str | None, pay_method: str | None, accounts: li
 def get_accounts_summary(budget_id: int) -> Dict[str, Any]:
     """
     Compute comprehensive opening and current balances for all Banks & Credit Cards
-    for the specified budget month. Automatically syncs paid bills to transactions.
+    for the specified budget month.
     """
     cat_svc.seed_bank_accounts()
-
-    # Ensure paid bills are fully synced to transactions for 100% balance consistency
-    try:
-        bill_svc.sync_bills_to_transactions(budget_id)
-    except Exception:
-        pass
 
     with db_session() as session:
         # 1. Fetch budget record
