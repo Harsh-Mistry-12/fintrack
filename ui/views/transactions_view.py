@@ -729,7 +729,7 @@ class TransactionsView(QWidget):
                         payment_method=payment,
                     )
             if self._active_type == "expense" and self._budget:
-                bill_svc.sync_expense_debts_to_bills(self._budget["id"])
+                bill_svc.sync_bills_to_transactions(self._budget["id"])
             self._cancel_edit()
             self._load_table()
             self.data_updated.emit()

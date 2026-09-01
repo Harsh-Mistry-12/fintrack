@@ -273,3 +273,8 @@ def get_bill_summary(budget_id: int) -> Dict[str, Any]:
         "overdue_count": overdue_count,
         "overdue_amount": overdue_amount,
     }
+
+
+# Compatibility alias
+sync_expense_debts_to_bills = sync_bills_to_transactions
+

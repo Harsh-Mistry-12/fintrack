@@ -19,6 +19,7 @@ COLORS: dict[str, str] = {
     "COLOR_INCOME":     "#10B981",   # Emerald Green
     "COLOR_EXPENSE":    "#F43F5E",   # Rose Red
     "COLOR_SAVING":     "#38BDF8",   # Sky Blue
+    "COLOR_SAVING_MUTED": "#0284C7",
     "COLOR_INVESTMENT": "#8B5CF6",   # Purple
     "COLOR_DONATION":   "#F59E0B",   # Amber
     "COLOR_CASHBACK":   "#06B6D4",   # Cyan / Teal

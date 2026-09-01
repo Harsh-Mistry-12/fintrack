@@ -368,7 +368,7 @@ class BanksCardsView(QWidget):
         lbl_type = QLabel(f"{badge_type}{pending_str}")
         lbl_type.setFont(QFont("Segoe UI", 8))
         if pending_amt > 0:
-            lbl_type.setStyleSheet(f"color: {COLORS['COLOR_SAVING_MUTED']}; border: none; font-weight: bold;")
+            lbl_type.setStyleSheet(f"color: {COLORS['COLOR_DONATION']}; border: none; font-weight: bold;")
         else:
             lbl_type.setStyleSheet(f"color: {COLORS['TEXT_MUTED']}; border: none;")
         col_name.addWidget(lbl_type)
